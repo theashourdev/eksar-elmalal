@@ -2,6 +2,7 @@
 
 This is the agreed blueprint for the game described in the SRS (`وثيقة-متطلبات-نظام-اكسر-الملل-srs.md`).
 It records decisions and the reasons behind them. When a decision changes, change it here first.
+[FEATURES.md](FEATURES.md) goes through each feature: what it does, how it works, and which files to open.
 
 **Status:** steps 1 to 6 of 7 are done. Both modes can be played from start to finish, with the built-in questions or your own. See [Build order](#build-order).
 
