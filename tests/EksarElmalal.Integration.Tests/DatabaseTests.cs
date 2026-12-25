@@ -1,4 +1,3 @@
-using EksarElmalal.Domain.Common;
 using EksarElmalal.Domain.Questions;
 using EksarElmalal.Domain.Sessions;
 using EksarElmalal.Domain.Visitors;
@@ -14,6 +13,7 @@ namespace EksarElmalal.Integration.Tests;
 public class DatabaseTests(GameApp app)
 {
     private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
+    private static readonly GameLimits Limits = new();
 
     [Fact]
     public Task Migrations_match_the_model() => app.WithDb(db =>
@@ -54,14 +54,13 @@ public class DatabaseTests(GameApp app)
     });
 
     [Fact]
-    public Task A_player_cannot_vote_twice_in_a_round() => app.WithDb(async db =>
+    public Task Database_blocks_a_second_vote_even_without_the_engine() => app.WithDb(async db =>
     {
         var (_, players, round) = await AddGame(db);
-        db.Votes.Add(new Vote { RoundId = round.Id, VoterPlayerId = players[0].Id, OptionIndex = 0, CastAt = Now });
-        await db.SaveChangesAsync();
+        await InsertVote(db, round, players[0], null, 0);
 
-        db.Votes.Add(new Vote { RoundId = round.Id, VoterPlayerId = players[0].Id, OptionIndex = 1, CastAt = Now });
-        await AssertUniqueViolation(db);
+        var error = await Assert.ThrowsAsync<SqlException>(() => InsertVote(db, round, players[0], null, 1));
+        Assert.Equal(2601, error.Number);
     });
 
     [Theory]
@@ -70,17 +69,10 @@ public class DatabaseTests(GameApp app)
     public Task A_vote_must_hold_exactly_one_choice(bool target, bool option) => app.WithDb(async db =>
     {
         var (_, players, round) = await AddGame(db);
-        db.Votes.Add(new Vote
-        {
-            RoundId = round.Id,
-            VoterPlayerId = players[0].Id,
-            TargetPlayerId = target ? players[1].Id : null,
-            OptionIndex = option ? (byte)0 : null,
-            CastAt = Now,
-        });
 
-        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
-        Assert.Contains("CK_Votes_OneChoice", error.InnerException!.Message);
+        var error = await Assert.ThrowsAsync<SqlException>(() =>
+            InsertVote(db, round, players[0], target ? players[1].Id : null, option ? 0 : null));
+        Assert.Contains("CK_Votes_OneChoice", error.Message);
     });
 
     [Fact]
@@ -113,7 +105,7 @@ public class DatabaseTests(GameApp app)
     public Task Cleanup_can_delete_a_whole_session_in_one_statement() => app.WithDb(async db =>
     {
         var (session, players, round) = await AddGame(db);
-        db.Votes.Add(new Vote { RoundId = round.Id, VoterPlayerId = players[0].Id, TargetPlayerId = players[1].Id, CastAt = Now });
+        await InsertVote(db, round, players[0], players[1].Id, null);
         db.SessionSummaries.Add(new SessionSummary { SessionId = session.Id, ResultsJson = "{}", CreatedAt = Now });
         await db.SaveChangesAsync();
 
@@ -124,7 +116,7 @@ public class DatabaseTests(GameApp app)
         Assert.False(await db.SessionSummaries.AnyAsync(s => s.SessionId == session.Id));
     });
 
-    private static async Task<(Session, List<Player>, Round)> AddGame(GameDbContext db)
+    private static async Task<(Session, IReadOnlyList<Player>, Round)> AddGame(GameDbContext db)
     {
         var visitor = new Visitor(Now);
         db.Visitors.Add(visitor);
@@ -135,29 +127,23 @@ public class DatabaseTests(GameApp app)
         db.Questions.Add(question);
         await db.SaveChangesAsync();
 
-        var session = NewSession(PublicId.New().Value[..8]);
-        session.Players.Add(new Player { Seat = 1, Nickname = "منى", ControllerVisitorId = visitor.Id, JoinedAt = Now });
-        session.Players.Add(new Player { Seat = 2, Nickname = "كريم", ControllerVisitorId = visitor.Id, JoinedAt = Now });
-        session.Rounds.Add(new Round
-        {
-            RoundNo = 1, Type = question.Type, Text = question.Text, Options = question.Options, QuestionId = question.Id,
-        });
+        var session = NewSession(RoomCode.New(8));
+        var host = session.Join("منى", visitor.Id, Limits, Now);
+        session.Join("كريم", visitor.Id, Limits, Now);
+        session.Start(host, [question], Limits, Now);
         db.Sessions.Add(session);
         await db.SaveChangesAsync();
         return (session, session.Players, session.Rounds[0]);
     }
 
-    private static Session NewSession(string roomCode) => new()
-    {
-        RoomCode = roomCode,
-        Mode = PlayMode.PassAndPlay,
-        Preset = SessionPreset.Friends,
-        Vibes = Vibes.Friends,
-        MaxBoldness = Boldness.Light,
-        QuestionCount = 10,
-        CreatedAt = Now,
-        LastActivityAt = Now,
-    };
+    private static Session NewSession(string roomCode) => Session.Create(
+        new SessionSettings(PlayMode.PassAndPlay, SessionPreset.Friends, Boldness.Light, 10), roomCode, Limits, Now);
+
+    private static Task InsertVote(GameDbContext db, Round round, Player voter, long? targetId, int? option) =>
+        db.Database.ExecuteSqlAsync($"""
+            INSERT INTO Votes (RoundId, VoterPlayerId, TargetPlayerId, OptionIndex, CastAt)
+            VALUES ({round.Id}, {voter.Id}, {targetId}, {option}, {Now})
+            """);
 
     private static async Task AssertUniqueViolation(GameDbContext db)
     {

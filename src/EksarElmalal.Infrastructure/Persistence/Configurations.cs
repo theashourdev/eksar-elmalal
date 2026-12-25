@@ -40,7 +40,7 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
 {
     public void Configure(EntityTypeBuilder<Session> b)
     {
-        b.Property(x => x.RoomCode).HasMaxLength(10).IsUnicode(false);
+        b.Property(x => x.RoomCode).HasMaxLength(RoomCode.MaxLength).IsUnicode(false);
         b.Property(x => x.RowVersion).IsRowVersion();
         b.HasIndex(x => x.PublicId).IsUnique();
         b.HasIndex(x => x.RoomCode).IsUnique()
@@ -55,7 +55,9 @@ internal sealed class PlayerConfiguration : IEntityTypeConfiguration<Player>
 {
     public void Configure(EntityTypeBuilder<Player> b)
     {
-        b.Property(x => x.Nickname).HasMaxLength(20);
+        // Compared exactly. The domain decides which names are too alike, and older SQL Server collations
+        // treat all emoji as equal.
+        b.Property(x => x.Nickname).HasMaxLength(Nickname.MaxLength).UseCollation("Latin1_General_100_BIN2");
         b.HasIndex(x => x.PublicId).IsUnique();
         b.HasIndex(x => new { x.SessionId, x.Nickname }).IsUnique();
         b.HasIndex(x => new { x.SessionId, x.Seat }).IsUnique();
@@ -71,8 +73,8 @@ internal sealed class RoundConfiguration : IEntityTypeConfiguration<Round>
         b.Property(x => x.Options).HasMaxLength(1000);
         b.HasIndex(x => new { x.SessionId, x.RoundNo }).IsUnique();
         b.HasOne<Question>().WithMany().HasForeignKey(x => x.QuestionId).OnDelete(DeleteBehavior.SetNull);
-        b.HasOne<Player>().WithMany().HasForeignKey(x => x.SubjectPlayerId).OnDelete(DeleteBehavior.NoAction);
-        b.HasMany(x => x.Votes).WithOne().HasForeignKey(x => x.RoundId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Subject).WithMany().HasForeignKey(x => x.SubjectPlayerId).OnDelete(DeleteBehavior.NoAction);
+        b.HasMany<Vote>("Votes").WithOne().HasForeignKey(x => x.RoundId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -85,8 +87,8 @@ internal sealed class VoteConfiguration : IEntityTypeConfiguration<Vote>
 
         // The final guard against voting twice, whatever the application code does.
         b.HasIndex(x => new { x.RoundId, x.VoterPlayerId }).IsUnique();
-        b.HasOne<Player>().WithMany().HasForeignKey(x => x.VoterPlayerId).OnDelete(DeleteBehavior.NoAction);
-        b.HasOne<Player>().WithMany().HasForeignKey(x => x.TargetPlayerId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne(x => x.Voter).WithMany().HasForeignKey(x => x.VoterPlayerId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne(x => x.Target).WithMany().HasForeignKey(x => x.TargetPlayerId).OnDelete(DeleteBehavior.NoAction);
     }
 }
 

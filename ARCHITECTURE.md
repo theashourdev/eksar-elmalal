@@ -3,7 +3,7 @@
 This is the agreed blueprint for the game described in the SRS (`وثيقة-متطلبات-نظام-اكسر-الملل-srs.md`).
 It records decisions and the reasons behind them. When a decision changes, change it here first.
 
-**Status:** step 1 of 7 is done. See [Build order](#build-order).
+**Status:** steps 1 and 2 of 7 are done. See [Build order](#build-order).
 
 ## Running it
 
@@ -83,6 +83,10 @@ Session: Lobby → InProgress → Finished
 Round:   Pending → Voting → Revealed
 ```
 
+`Session` in the Domain project is the only place that changes a game. Each method checks the rules first and throws
+`GameRuleException` with a `GameError`, leaving the game unchanged, when an action is not allowed. It is not thread safe,
+so callers must run one command at a time per session.
+
 | Direction | Messages |
 |---|---|
 | HTTP POST | Create and join. These set the cookie and need anti-forgery protection. |
@@ -93,7 +97,9 @@ Round:   Pending → Voting → Revealed
   calls `Sync` and gets a full snapshot, including whether it has already voted.
 - **Secrecy:** `VoteProgress` says who has voted, never what they chose. This applies to the host too.
 - **No stuck rounds:** a round is revealed when every connected player has voted, or when the host forces it.
-- **Host handover:** if the host is gone for 60 seconds, the next player becomes host.
+- **Host handover:** if the host is gone for 60 seconds, the next player becomes host. If the host leaves, it happens at once.
+- **Leaving:** a player who leaves can return to the same seat from the same device. A kicked player cannot. If fewer than
+  2 active players are left in a running game, it finishes with the results so far.
 - **Pass & Play:** a privacy curtain sits between turns, and a refresh always returns to the curtain.
 
 ## Game rules
@@ -110,12 +116,16 @@ Round:   Pending → Voting → Revealed
   Changing the setting affects later rounds only, and players see the current policy before they vote.
 - **Small groups get a warning.** With 2 voters, anyone can work out the other vote from the counts, and with 3 it is often
   possible. Below 4 voters the game still shows counts only, but tells players before voting that choices can be guessed.
+- **Early reveals do not expose voters.** If an anonymous round closes with fewer than 4 votes, its counts are withheld and it
+  does not count towards titles. Otherwise a host could reveal after one vote and see what that person chose.
 - **Scores must not leak votes.** Points come only from correct guesses in مين يعرف التاني أكتر؟. Everything else earns
   titles based on votes *received*, never on what someone chose.
+- **Titles:** نجم السهرة (most votes received), تحت الرادار (fewest), فاهم الكل (most correct guesses), كتاب مفتوح (easiest to
+  guess) and صندوق أسرار (hardest to guess). Ties share a title. If everyone ties, nobody gets it.
 - **Votes are final** once sent.
 - **Joining mid-game** is allowed and takes effect from the next round.
-- **Timer:** off by default, with an optional 30 seconds.
-- **Boldness:** three levels. Level 3 is blocked for عيلة on the server.
+- **Timer:** off by default, with an optional 30 seconds per round. Multi-Device only, because players sharing one phone take turns.
+- **Boldness:** three levels. Level 3 is blocked on the server for عيلة, and for مخصص when it includes family. مكس allows it.
 
 ## Questions
 
@@ -127,6 +137,9 @@ Providers (Bank | Custom | JSON | AI later)
 - **One set of rules** (`QuestionRules`) applies to every source.
 - **Duplicates** are found by a hash of the normalized text, which ignores tashkeel, punctuation and spelling variants
   such as أ/إ/آ.
+- **The deck** takes questions added for this session first, then ones nobody in the room has seen, then the ones seen longest
+  ago. It balances the types, avoids the same type twice in a row, gets bolder as it goes, and spreads كسر رتم cards evenly.
+  If too few questions match, the game is shorter.
 - **The bank** is `src/EksarElmalal.Infrastructure/Seeding/bank.ar-EG.json`. To change it, edit the file and restart. Seeding
   adds new questions, updates changed ones and retires removed ones. It never touches players' questions.
 - **The bank file uses the import/export format**, so it is also the reference example for question packs.
@@ -141,6 +154,11 @@ Providers (Bank | Custom | JSON | AI later)
 - Commands run one at a time per room, which removes races between voting and revealing.
 - The question bank is cached with `HybridCache`, which can add Redis later.
 - The design assumes one server. Running several would also need a SignalR backplane and room affinity.
+
+## Configuration
+
+The `Game` section of `appsettings.json` holds the limits: players, questions, icebreaker spacing, anonymity threshold, vote
+time and room code length. The app refuses to start if a value is out of range.
 
 ## Security
 
@@ -199,7 +217,7 @@ No project file names a version. To move to another one, for example .NET 11, ch
 ## Build order
 
 - [x] **1. Foundation:** solution, database, public ids, seeded question bank
-- [ ] **2. Game engine:** state machine, deck composer, scoring, all tested without a UI
+- [x] **2. Game engine:** state machine, deck composer, scoring, all tested without a UI
 - [ ] **3. Pass & Play:** visitor cookie and the first playable screens
 - [ ] **4. Multi-Device:** SignalR, reconnecting, host handover
 - [ ] **5. Custom questions** and JSON import/export

@@ -9,6 +9,9 @@ public enum SessionPreset : byte { Friends = 1, Family = 2, Engaged = 3, Mix = 4
 
 public enum SessionStatus : byte { Lobby = 1, InProgress = 2, Finished = 3, Abandoned = 4 }
 
+/// <summary>Someone who leaves can come back. Someone the host removed cannot.</summary>
+public enum PlayerStatus : byte { Active = 1, Left = 2, Kicked = 3 }
+
 public enum RoundStatus : byte { Pending = 1, Voting = 2, Revealed = 3 }
 
 public enum VoteVisibility : byte

@@ -3,88 +3,304 @@ using EksarElmalal.Domain.Questions;
 
 namespace EksarElmalal.Domain.Sessions;
 
-// Persistence shape only. Step 2 adds the state machine that guards every change.
-
+/// <summary>
+/// One game from lobby to final card. All rules live here: every change goes through a method that checks it
+/// and throws <see cref="GameRuleException"/> without changing anything if it is not allowed.
+/// Not thread safe, so callers run one command at a time per session.
+/// </summary>
 public sealed class Session
 {
-    public long Id { get; init; }
-    public PublicId PublicId { get; init; } = PublicId.New();
+    /// <summary>A game with fewer active players than this ends by itself.</summary>
+    public const int MinPlayersToContinue = 2;
+
+    private readonly List<Player> _players = [];
+    private readonly List<Round> _rounds = [];
+
+    private Session() { }
+
+    public long Id { get; private set; }
+    public PublicId PublicId { get; private set; }
 
     /// <summary>Short code players type to join. Reusable once the session ends.</summary>
-    public required string RoomCode { get; init; }
+    public string RoomCode { get; private set; } = "";
 
-    public PlayMode Mode { get; init; }
-    public SessionPreset Preset { get; init; }
-    public Vibes Vibes { get; init; }
-    public Boldness MaxBoldness { get; init; }
-    public byte QuestionCount { get; init; }
+    public PlayMode Mode { get; private set; }
+    public SessionPreset Preset { get; private set; }
+    public Vibes Vibes { get; private set; }
+    public Boldness MaxBoldness { get; private set; }
+
+    /// <summary>What the host asked for. The deck can be shorter if too few questions match.</summary>
+    public byte QuestionCount { get; private set; }
 
     /// <summary>Host option for مواقف واختيارات: show who picked what. Off unless the host turns it on.</summary>
-    public bool RevealScenarioVoters { get; set; }
+    public bool RevealScenarioVoters { get; private set; }
 
-    public SessionStatus Status { get; set; } = SessionStatus.Lobby;
-    public byte HostSeat { get; set; } = 1;
-    public byte CurrentRoundNo { get; set; }
-    public DateTimeOffset CreatedAt { get; init; }
-    public DateTimeOffset LastActivityAt { get; set; }
-    public DateTimeOffset? EndedAt { get; set; }
-    public byte[] RowVersion { get; init; } = [];
+    /// <summary>Null when the host did not turn on the timer.</summary>
+    public byte? VoteSeconds { get; private set; }
 
-    public List<Player> Players { get; } = [];
-    public List<Round> Rounds { get; } = [];
-}
+    public SessionStatus Status { get; private set; } = SessionStatus.Lobby;
+    public byte HostSeat { get; private set; } = 1;
+    public byte CurrentRoundNo { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset LastActivityAt { get; private set; }
+    public DateTimeOffset? EndedAt { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
 
-public sealed class Player
-{
-    public long Id { get; init; }
-    public PublicId PublicId { get; init; } = PublicId.New();
-    public long SessionId { get; init; }
+    public IReadOnlyList<Player> Players => _players;
+    public IReadOnlyList<Round> Rounds => _rounds;
 
-    /// <summary>The device acting for this player. One device controls several players in Pass &amp; Play.</summary>
-    public long ControllerVisitorId { get; set; }
+    public Player? Host => _players.Find(p => p.Seat == HostSeat);
+    public Round? CurrentRound => _rounds.Find(r => r.RoundNo == CurrentRoundNo);
+    public bool IsOver => Status is SessionStatus.Finished or SessionStatus.Abandoned;
 
-    public byte Seat { get; init; }
-    public required string Nickname { get; init; }
-    public bool IsActive { get; set; } = true;
-    public DateTimeOffset JoinedAt { get; init; }
-}
+    private IEnumerable<Player> ActivePlayers => _players.Where(p => p.IsActive).OrderBy(p => p.Seat);
 
-public sealed class Round
-{
-    public long Id { get; init; }
-    public long SessionId { get; init; }
-    public byte RoundNo { get; set; }
-    public RoundStatus Status { get; set; } = RoundStatus.Pending;
+    public static Session Create(SessionSettings settings, string roomCode, GameLimits limits, DateTimeOffset now)
+    {
+        Require(settings.AreValid(limits), GameError.InvalidSettings);
+        return new Session
+        {
+            PublicId = PublicId.New(),
+            RoomCode = roomCode,
+            Mode = settings.Mode,
+            Preset = settings.Preset,
+            Vibes = settings.Vibes,
+            MaxBoldness = settings.MaxBoldness,
+            QuestionCount = (byte)settings.QuestionCount,
+            RevealScenarioVoters = settings.RevealScenarioVoters,
+            VoteSeconds = settings.UseTimer ? (byte)limits.VoteSeconds : null,
+            CreatedAt = now,
+            LastActivityAt = now,
+        };
+    }
 
-    /// <summary>For history only. The round plays from its own copy below, so edits never touch past rounds.</summary>
-    public long? QuestionId { get; init; }
+    /// <summary>Adds a player, or brings one back who left. The first player to join is the host.</summary>
+    public Player Join(string? nickname, long controllerVisitorId, GameLimits limits, DateTimeOffset now)
+    {
+        Require(!IsOver, GameError.SessionOver);
 
-    public QuestionType Type { get; init; }
-    public required string Text { get; init; }
-    public List<string> Options { get; init; } = [];
+        var isHostDevice = Host is null || Host.ControllerVisitorId == controllerVisitorId;
+        Require(Mode == PlayMode.MultiDevice || isHostDevice, GameError.NotHost);
 
-    /// <summary>The player being guessed about in مين يعرف التاني أكتر؟</summary>
-    public long? SubjectPlayerId { get; init; }
+        // The host's own phone may re-add someone it removed, as one phone often holds several players.
+        Require(isHostDevice || !_players.Exists(p =>
+            p.Status == PlayerStatus.Kicked && p.ControllerVisitorId == controllerVisitorId), GameError.Kicked);
 
-    public VoteVisibility VoteVisibility { get; set; }
-    public DateTimeOffset? StartedAt { get; set; }
-    public DateTimeOffset? RevealedAt { get; set; }
+        var name = Nickname.Clean(nickname) ?? throw new GameRuleException(GameError.NicknameInvalid);
+        var sameName = _players.Find(p => Nickname.AreAlike(p.Nickname, name));
+        Require(sameName is null || (!sameName.IsActive && sameName.ControllerVisitorId == controllerVisitorId),
+            GameError.NicknameTaken);
+        Require(ActivePlayers.Count() < limits.MaxPlayers && _players.Count < byte.MaxValue, GameError.RoomFull);
+        Require(Status == SessionStatus.Lobby || sameName is not null || CurrentRoundNo < _rounds.Count, GameError.JoinClosed);
 
-    public List<Vote> Votes { get; } = [];
-}
+        LastActivityAt = now;
+        if (sameName is not null)
+        {
+            sameName.Status = PlayerStatus.Active;
+            return sameName;
+        }
 
-/// <summary>Exactly one of <see cref="TargetPlayerId"/> and <see cref="OptionIndex"/> is set.</summary>
-public sealed class Vote
-{
-    public long Id { get; init; }
-    public long RoundId { get; init; }
-    public long VoterPlayerId { get; init; }
-    public long? TargetPlayerId { get; init; }
+        var seat = (byte)(_players.Count == 0 ? 1 : _players.Max(p => p.Seat) + 1);
+        var player = new Player(name, seat, controllerVisitorId, (byte)(CurrentRoundNo + 1), now);
+        _players.Add(player);
+        return player;
+    }
 
-    /// <summary>Position in the round's options. For أه ولا لأ: 0 is أه and 1 is لأ.</summary>
-    public byte? OptionIndex { get; init; }
+    public void Leave(Player player, DateTimeOffset now)
+    {
+        RequireMember(player);
+        if (!player.IsActive || IsOver) return;
 
-    public DateTimeOffset CastAt { get; init; }
+        // Nothing refers to a lobby player yet, so forget them and free the name.
+        if (Status == SessionStatus.Lobby && ActivePlayers.Count() > 1) _players.Remove(player);
+        player.Status = PlayerStatus.Left;
+        AfterDeparture(player, now);
+    }
+
+    public void Kick(Player by, Player player, DateTimeOffset now)
+    {
+        RequireHost(by);
+        RequireMember(player);
+        Require(!IsOver, GameError.SessionOver);
+        Require(by != player, GameError.CannotKickSelf);
+        if (!player.IsActive) return;
+
+        player.Status = PlayerStatus.Kicked;
+        AfterDeparture(player, now);
+    }
+
+    /// <summary>Makes the next available player host, for when the host has been gone too long.</summary>
+    /// <returns>The new host, or null if nobody else is available.</returns>
+    public Player? HandOverHost(Func<Player, bool> isConnected)
+    {
+        if (IsOver) return null;
+
+        var next = ActivePlayers.Where(p => p.Seat != HostSeat && isConnected(p))
+            .OrderBy(p => p.Seat < HostSeat).ThenBy(p => p.Seat).FirstOrDefault();
+        if (next is not null) HostSeat = next.Seat;
+        return next;
+    }
+
+    /// <summary>Applies from the next round. A round that is already open keeps the policy players were shown.</summary>
+    public void SetRevealScenarioVoters(Player by, bool reveal, DateTimeOffset now)
+    {
+        RequireHost(by);
+        Require(!IsOver, GameError.SessionOver);
+        RevealScenarioVoters = reveal;
+        LastActivityAt = now;
+    }
+
+    public void Start(Player by, IReadOnlyList<Question> deck, GameLimits limits, DateTimeOffset now)
+    {
+        RequireHost(by);
+        Require(Status == SessionStatus.Lobby, GameError.WrongPhase);
+
+        var count = ActivePlayers.Count();
+        Require(count >= limits.MinPlayers, GameError.TooFewPlayers);
+        Require(count <= limits.MaxPlayers, GameError.TooManyPlayers);
+        Require(deck.Count > 0, GameError.NoQuestions);
+        if (deck.Count > QuestionCount) throw new ArgumentException("The deck is larger than requested.", nameof(deck));
+
+        _rounds.AddRange(deck.Select((question, i) => new Round(question, (byte)(i + 1))));
+        Status = SessionStatus.InProgress;
+        OpenRound(1, limits, now);
+    }
+
+    /// <summary>Records a vote. Votes are final.</summary>
+    public void SubmitVote(Player voter, Choice choice, DateTimeOffset now)
+    {
+        RequireMember(voter);
+        var round = RequireRound(RoundStatus.Voting);
+        Require(!round.IsOutOfTime(now), GameError.VotingClosed);
+        Require(IsInRound(voter, round), GameError.NotInRound);
+        Require(!round.HasVoted(voter), GameError.AlreadyVoted);
+        Require(IsValidChoice(choice, round), GameError.InvalidChoice);
+
+        round.AddVote(new Vote(voter, choice, now));
+        LastActivityAt = now;
+    }
+
+    /// <summary>
+    /// Who still has to vote. In Pass &amp; Play, hand the phone to the first one.
+    /// The subject of مين يعرف التاني أكتر؟ goes first because the others are guessing their answer.
+    /// </summary>
+    public IReadOnlyList<Player> GetPendingVoters() =>
+        CurrentRound is { Status: RoundStatus.Voting } round
+            ? [.. PlayersInRound(round).Where(p => !round.HasVoted(p)).OrderBy(p => p != round.Subject).ThenBy(p => p.Seat)]
+            : [];
+
+    /// <summary>Reveals if time is up or every connected player has voted. Safe to call at any moment.</summary>
+    public bool TryAutoReveal(Func<Player, bool> isConnected, DateTimeOffset now)
+    {
+        if (IsOver || CurrentRound is not { Status: RoundStatus.Voting } round) return false;
+
+        // With no votes and nobody connected, wait for people to come back instead of skipping the round.
+        var isComplete = round.VoteCount > 0 && !GetPendingVoters().Any(isConnected);
+        if (!isComplete && !round.IsOutOfTime(now)) return false;
+
+        round.Reveal(now);
+        LastActivityAt = now;
+        return true;
+    }
+
+    /// <summary>The host closes voting without waiting for everyone.</summary>
+    public void Reveal(Player by, DateTimeOffset now)
+    {
+        RequireHost(by);
+        RequireRound(RoundStatus.Voting).Reveal(now);
+        LastActivityAt = now;
+    }
+
+    /// <summary>Opens the next round, or finishes the session after the last one.</summary>
+    public void NextRound(Player by, GameLimits limits, DateTimeOffset now)
+    {
+        RequireHost(by);
+        RequireRound(RoundStatus.Revealed);
+
+        if (CurrentRoundNo == _rounds.Count) End(now);
+        else OpenRound((byte)(CurrentRoundNo + 1), limits, now);
+    }
+
+    public void EndByHost(Player by, DateTimeOffset now)
+    {
+        RequireHost(by);
+        Require(!IsOver, GameError.SessionOver);
+        End(now);
+    }
+
+    /// <summary>Closes a session nobody is using. Called by the cleanup job.</summary>
+    public void Abandon(DateTimeOffset now)
+    {
+        Require(!IsOver, GameError.SessionOver);
+        Status = SessionStatus.Abandoned;
+        EndedAt = now;
+    }
+
+    public Scoreboard GetScoreboard(GameLimits limits) => Scoreboard.From(this, limits);
+
+    private void OpenRound(byte roundNo, GameLimits limits, DateTimeOffset now)
+    {
+        CurrentRoundNo = roundNo;
+        var round = CurrentRound!;
+        var inRound = PlayersInRound(round).ToList();
+        var subject = round.Type == QuestionType.WhoKnowsBest
+            ? inRound.OrderBy(p => _rounds.Count(r => r.Subject == p)).ThenBy(p => p.Seat).First()
+            : null;
+        var visibility = VoteVisibilityPolicy.Decide(
+            round.Type, RevealScenarioVoters, inRound.Count, limits.MinVotersForAnonymity);
+
+        round.Open(subject, visibility, now, VoteSeconds);
+        LastActivityAt = now;
+    }
+
+    private void AfterDeparture(Player player, DateTimeOffset now)
+    {
+        LastActivityAt = now;
+        var remaining = ActivePlayers.Count();
+        if (remaining == 0 || (Status == SessionStatus.InProgress && remaining < MinPlayersToContinue)) End(now);
+        else if (player.Seat == HostSeat) HandOverHost(_ => true);
+    }
+
+    private void End(DateTimeOffset now)
+    {
+        Status = Status == SessionStatus.Lobby ? SessionStatus.Abandoned : SessionStatus.Finished;
+        EndedAt = LastActivityAt = now;
+    }
+
+    private static bool IsInRound(Player player, Round round) => player.IsActive && player.FirstRoundNo <= round.RoundNo;
+
+    private IEnumerable<Player> PlayersInRound(Round round) => ActivePlayers.Where(p => IsInRound(p, round));
+
+    private bool IsValidChoice(Choice choice, Round round) => round.Type switch
+    {
+        QuestionType.WhoAmongYou => choice.Target is { } target && _players.Contains(target) && IsInRound(target, round),
+        QuestionType.YesNo => choice.OptionIndex < 2,
+        _ => choice.OptionIndex < round.Options.Count,
+    };
+
+    private Round RequireRound(RoundStatus status)
+    {
+        Require(!IsOver, GameError.SessionOver);
+        return CurrentRound is { } round && round.Status == status
+            ? round
+            : throw new GameRuleException(GameError.WrongPhase);
+    }
+
+    private void RequireHost(Player by)
+    {
+        RequireMember(by);
+        Require(by.IsActive && by.Seat == HostSeat, GameError.NotHost);
+    }
+
+    private void RequireMember(Player player)
+    {
+        if (!_players.Contains(player)) throw new ArgumentException("The player belongs to another session.", nameof(player));
+    }
+
+    private static void Require(bool condition, GameError error)
+    {
+        if (!condition) throw new GameRuleException(error);
+    }
 }
 
 public sealed class SessionSummary

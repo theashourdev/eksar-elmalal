@@ -97,8 +97,8 @@ namespace EksarElmalal.Infrastructure.Persistence.Migrations
                     b.Property<long>("ControllerVisitorId")
                         .HasColumnType("bigint");
 
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("bit");
+                    b.Property<byte>("FirstRoundNo")
+                        .HasColumnType("tinyint");
 
                     b.Property<DateTimeOffset>("JoinedAt")
                         .HasPrecision(3)
@@ -107,7 +107,8 @@ namespace EksarElmalal.Infrastructure.Persistence.Migrations
                     b.Property<string>("Nickname")
                         .IsRequired()
                         .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
+                        .HasColumnType("nvarchar(20)")
+                        .UseCollation("Latin1_General_100_BIN2");
 
                     b.Property<string>("PublicId")
                         .IsRequired()
@@ -121,6 +122,9 @@ namespace EksarElmalal.Infrastructure.Persistence.Migrations
 
                     b.Property<long>("SessionId")
                         .HasColumnType("bigint");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
 
                     b.HasKey("Id");
 
@@ -184,6 +188,10 @@ namespace EksarElmalal.Infrastructure.Persistence.Migrations
 
                     b.Property<byte>("VoteVisibility")
                         .HasColumnType("tinyint");
+
+                    b.Property<DateTimeOffset?>("VotingEndsAt")
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)");
 
                     b.HasKey("Id");
 
@@ -261,6 +269,9 @@ namespace EksarElmalal.Infrastructure.Persistence.Migrations
                         .HasColumnType("tinyint");
 
                     b.Property<byte>("Vibes")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte?>("VoteSeconds")
                         .HasColumnType("tinyint");
 
                     b.HasKey("Id");
@@ -420,10 +431,12 @@ namespace EksarElmalal.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("EksarElmalal.Domain.Sessions.Player", null)
+                    b.HasOne("EksarElmalal.Domain.Sessions.Player", "Subject")
                         .WithMany()
                         .HasForeignKey("SubjectPlayerId")
                         .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Subject");
                 });
 
             modelBuilder.Entity("EksarElmalal.Domain.Sessions.SessionSummary", b =>
@@ -443,16 +456,20 @@ namespace EksarElmalal.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("EksarElmalal.Domain.Sessions.Player", null)
+                    b.HasOne("EksarElmalal.Domain.Sessions.Player", "Target")
                         .WithMany()
                         .HasForeignKey("TargetPlayerId")
                         .OnDelete(DeleteBehavior.NoAction);
 
-                    b.HasOne("EksarElmalal.Domain.Sessions.Player", null)
+                    b.HasOne("EksarElmalal.Domain.Sessions.Player", "Voter")
                         .WithMany()
                         .HasForeignKey("VoterPlayerId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+
+                    b.Navigation("Target");
+
+                    b.Navigation("Voter");
                 });
 
             modelBuilder.Entity("EksarElmalal.Domain.Visitors.SeenQuestion", b =>

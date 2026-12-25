@@ -13,7 +13,7 @@ public readonly record struct PublicId : IParsable<PublicId>
     public const int Length = 12;
 
     // 32 symbols without I, L, O and U, so ids survive being read aloud or typed. 12 symbols = 60 random bits.
-    private const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    internal const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
     private readonly string? _value;
 
