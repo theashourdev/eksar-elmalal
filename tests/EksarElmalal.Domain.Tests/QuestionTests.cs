@@ -43,6 +43,28 @@ public class QuestionTests
     }
 
     [Fact]
+    public void Text_from_people_is_tidied()
+    {
+        var draft = QuestionDraft.Create(QuestionType.WhoKnowsBest, "  إيه\u202E أكلة\r\n {الاسم}\u0000؟ 👨‍👩‍👧 ", Vibes.All, Boldness.Light, [" كشري ", "\u200Fفول"]);
+        Assert.Equal("إيه أكلة {player}؟ 👨‍👩‍👧", draft.Text);
+        Assert.Equal(["كشري", "فول"], draft.Options);
+    }
+
+    [Fact]
+    public void Invisible_characters_cannot_hide_a_repeated_option() =>
+        Assert.Equal([QuestionError.OptionInvalid], Assert.Throws<InvalidQuestionException>(() =>
+            QuestionDraft.Create(QuestionType.Scenario, "س", Vibes.All, Boldness.Light, ["أ", "أ\u200E"])).Errors);
+
+    [Fact]
+    public void Missing_text_and_options_are_errors_not_crashes()
+    {
+        Assert.Equal([QuestionError.TextMissing], Assert.Throws<InvalidQuestionException>(() =>
+            QuestionDraft.Create(QuestionType.YesNo, null, Vibes.All, Boldness.Light, null)).Errors);
+        Assert.Equal([QuestionError.OptionInvalid], Assert.Throws<InvalidQuestionException>(() =>
+            QuestionDraft.Create(QuestionType.Scenario, "س", Vibes.All, Boldness.Light, ["أ", null])).Errors);
+    }
+
+    [Fact]
     public void Repeated_options_are_rejected() =>
         Assert.Equal([QuestionError.OptionInvalid],
             QuestionRules.Validate(QuestionType.Scenario, "س", Vibes.All, Boldness.Light, ["أ", "أ"]));

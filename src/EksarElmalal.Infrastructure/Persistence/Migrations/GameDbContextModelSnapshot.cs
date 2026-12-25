@@ -213,6 +213,10 @@ namespace EksarElmalal.Infrastructure.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.PrimitiveCollection<string>("AddedQuestionIds")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasPrecision(3)
                         .HasColumnType("datetimeoffset(3)");
@@ -250,6 +254,14 @@ namespace EksarElmalal.Infrastructure.Persistence.Migrations
                     b.Property<byte>("QuestionCount")
                         .HasColumnType("tinyint");
 
+                    b.Property<byte>("QuestionMix")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint")
+                        .HasDefaultValue((byte)1);
+
+                    b.Property<long?>("QuestionOwnerVisitorId")
+                        .HasColumnType("bigint");
+
                     b.Property<bool>("RevealScenarioVoters")
                         .HasColumnType("bit");
 
@@ -278,6 +290,8 @@ namespace EksarElmalal.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("PublicId")
                         .IsUnique();
+
+                    b.HasIndex("QuestionOwnerVisitorId");
 
                     b.HasIndex("RoomCode")
                         .IsUnique()
@@ -456,6 +470,14 @@ namespace EksarElmalal.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.NoAction);
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("EksarElmalal.Domain.Sessions.Session", b =>
+                {
+                    b.HasOne("EksarElmalal.Domain.Visitors.Visitor", null)
+                        .WithMany()
+                        .HasForeignKey("QuestionOwnerVisitorId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("EksarElmalal.Domain.Sessions.SessionSummary", b =>

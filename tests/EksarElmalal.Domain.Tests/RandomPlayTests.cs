@@ -10,7 +10,7 @@ public class RandomPlayTests
     public void No_sequence_of_commands_breaks_the_game()
     {
         var finished = 0;
-        for (var seed = 0; seed < 500; seed++)
+        Parallel.For(0, 500, seed =>
         {
             var random = new Random(seed);
             var game = new TestGame(random.Next(1, 8), TestGame.Settings(useTimer: random.Next(2) == 0));
@@ -22,6 +22,7 @@ public class RandomPlayTests
                 if (session.IsOver) afterEnd++;
                 game.Now += TimeSpan.FromSeconds(random.Next(4));
                 var before = (session.Status, session.CurrentRoundNo, Votes: session.CurrentRound?.VoteCount);
+                var played = Opened(session);
                 try
                 {
                     Act(game, random);
@@ -32,13 +33,17 @@ public class RandomPlayTests
                 }
 
                 Check(session);
+                Assert.Equal(played, Opened(session).Take(played.Count));
             }
 
-            if (session.Status == SessionStatus.Finished) finished++;
-        }
+            if (session.Status == SessionStatus.Finished) Interlocked.Increment(ref finished);
+        });
 
         Assert.True(finished > 250, $"Only {finished} games finished, so the test is not exercising much.");
     }
+
+    private static List<string> Opened(Session session) =>
+        [.. session.Rounds.Where(r => r.Status != RoundStatus.Pending).OrderBy(r => r.RoundNo).Select(r => r.Text)];
 
     private static void Act(TestGame game, Random random)
     {
@@ -58,6 +63,7 @@ public class RandomPlayTests
             case < 82: session.Reveal(player, game.Now); break;
             case < 90: session.NextRound(random.Next(3) == 0 ? player : session.Host!, TestGame.Limits, game.Now); break;
             case < 92: session.SetRevealScenarioVoters(player, random.Next(2) == 0, game.Now); break;
+            case < 94 when random.Next(4) == 0: session.AddQuestion(TestGame.SavedQuestion((QuestionType)random.Next(1, 6)), TestGame.Limits, random, game.Now); break;
             default:
                 session.Start(session.Host!, [.. Enumerable.Range(0, 6).Select(_ =>
                     TestGame.Question((QuestionType)random.Next(1, 6)))], TestGame.Limits, game.Now);
@@ -74,6 +80,8 @@ public class RandomPlayTests
         if (session.Status == SessionStatus.InProgress)
             Assert.True(session.Players.Count(p => p.IsActive) >= Session.MinPlayersToContinue);
 
+        Assert.Equal(Enumerable.Range(1, session.Rounds.Count), session.Rounds.Select(r => (int)r.RoundNo));
+        Assert.InRange(session.Rounds.Count, 0, TestGame.Limits.MaxQuestions);
         foreach (var round in session.Rounds)
         {
             Assert.Equal(round.Votes.Count, round.Votes.Select(v => v.Voter).Distinct().Count());

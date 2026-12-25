@@ -16,6 +16,33 @@ public class QuestionPackReaderTests
             (draft.Type, draft.Text, draft.Vibes, draft.Boldness));
     }
 
+    [Fact]
+    public async Task Reads_a_file_saved_with_a_byte_order_mark()
+    {
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(Pack(Valid))).ToArray();
+        Assert.Single(await QuestionPackReader.ReadAsync(new MemoryStream(bytes)));
+    }
+
+    [Fact]
+    public async Task Says_which_question_is_wrong_and_why()
+    {
+        var e = await Assert.ThrowsAsync<QuestionPackException>(() => Read(Pack(
+            Valid + """,{"type":"scenario","text":"س","vibes":["friends"],"boldness":1,"options":["أ"]}""")));
+        Assert.Equal((QuestionPackError.InvalidQuestion, 2, QuestionError.WrongOptionCount), (e.Error, e.QuestionNumber, e.Reason));
+    }
+
+    [Fact]
+    public async Task Written_packs_read_back_the_same()
+    {
+        var draft = QuestionDraft.Create(QuestionType.WhoKnowsBest, "أكلة {player}؟ <b>\"😀\"", Vibes.Friends | Vibes.Engaged, Boldness.VeryBold, ["كشري", "فول"]);
+        var json = QuestionPackWriter.Write([Question.Create(draft, QuestionSource.Custom, 7, DateTimeOffset.UtcNow)]);
+        Assert.Contains("كشري", Encoding.UTF8.GetString(json));
+
+        var copy = Assert.Single(await QuestionPackReader.ReadAsync(new MemoryStream(json)));
+        Assert.Equal((draft.Type, draft.Text, draft.Vibes, draft.Boldness), (copy.Type, copy.Text, copy.Vibes, copy.Boldness));
+        Assert.Equal(draft.Options, copy.Options);
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("null")]

@@ -1,0 +1,38 @@
+{
+  "format": "eksar-elmalal.questions",
+  "version": 1,
+  "questions": [
+    {
+      "type": "whoAmongYou",
+      "text": "مين فيكم أول واحد هينام في السهرة؟",
+      "vibes": ["friends", "family", "engaged"],
+      "boldness": 1
+    },
+    {
+      "type": "whoKnowsBest",
+      "text": "إيه أول حاجة بتخلّص فلوس {player}؟",
+      "vibes": ["friends", "engaged"],
+      "boldness": 2,
+      "options": ["الأكل", "الهدوم", "الخروجات", "محدش عارف"]
+    },
+    {
+      "type": "scenario",
+      "text": "العربية عطلت بيكم في نص الطريق، تعمل إيه؟",
+      "vibes": ["friends", "family"],
+      "boldness": 1,
+      "options": ["أزقها لوحدي", "أتصل بحد كبير", "أتصور معاها"]
+    },
+    {
+      "type": "yesNo",
+      "text": "عمرك رديت على رسالة بعد أسبوع وعملت نفسك لسه شايفها؟",
+      "vibes": ["friends", "engaged"],
+      "boldness": 2
+    },
+    {
+      "type": "icebreaker",
+      "text": "كل واحد يوصف اللي على يمينه بكلمة واحدة.",
+      "vibes": ["friends", "family", "engaged"],
+      "boldness": 1
+    }
+  ]
+}

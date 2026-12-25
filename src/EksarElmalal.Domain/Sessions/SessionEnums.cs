@@ -7,6 +7,9 @@ public enum PlayMode : byte { PassAndPlay = 1, MultiDevice = 2 }
 /// <summary>صحاب، عيلة، مخطوبين، مكس، مخصص.</summary>
 public enum SessionPreset : byte { Friends = 1, Family = 2, Engaged = 3, Mix = 4, Custom = 5 }
 
+/// <summary>Where the deck comes from. Questions added inside the room are always included.</summary>
+public enum QuestionMix : byte { BankOnly = 1, Both = 2, MineOnly = 3 }
+
 public enum SessionStatus : byte { Lobby = 1, InProgress = 2, Finished = 3, Abandoned = 4 }
 
 /// <summary>Someone who leaves can come back. Someone the host removed cannot.</summary>

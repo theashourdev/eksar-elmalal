@@ -1,5 +1,4 @@
 using EksarElmalal.Domain.Common;
-using EksarElmalal.Domain.Questions;
 using EksarElmalal.Domain.Sessions;
 using EksarElmalal.Domain.Visitors;
 
@@ -24,9 +23,6 @@ public interface IGameStore
 
     /// <returns>False if another active session already uses the room code.</returns>
     Task<bool> TryAddSessionAsync(Session session, CancellationToken ct);
-
-    /// <summary>The bank, with the last time any of these visitors was asked each question.</summary>
-    Task<IReadOnlyList<DeckCandidate>> GetDeckCandidatesAsync(IReadOnlyCollection<long> visitorIds, CancellationToken ct);
 
     Task MarkSeenAsync(long questionId, IReadOnlyCollection<long> visitorIds, DateTimeOffset now, CancellationToken ct);
     Task SaveAsync(CancellationToken ct);

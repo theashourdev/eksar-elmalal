@@ -2,6 +2,7 @@ import { createApi } from "./api.js";
 import { createCurtain } from "./curtain.js";
 import { h } from "./dom.js";
 import { connectLive } from "./live.js";
+import { readQuestion, setUpQuestionForm } from "./question-form.js";
 
 const root = document.getElementById("room");
 const menu = document.getElementById("menu");
@@ -103,6 +104,10 @@ function render() {
         document.body.dataset.tone = tone;
         redraw(root, build());
     }
+
+    // An added question can make the game longer in the middle of a vote, which must not redraw the ballot.
+    const position = root.querySelector(".progress");
+    if (position) position.textContent = progress(state.round);
     if (menu.open) menuPage();
     tick();
 }
@@ -138,15 +143,15 @@ function showProblem(message) {
 function screen() {
     const everyone = activePlayers();
     if (state.phase === "lobby") {
-        return { key: JSON.stringify(["lobby", everyone, mine]), tone: "cotton", build: onePhone ? sharedLobby : lobby };
+        return { key: JSON.stringify(["lobby", everyone, mine, state.addedQuestionCount]), tone: "cotton", build: onePhone ? sharedLobby : lobby };
     }
 
     const round = state.round;
     const tone = TONES[round.type];
     if (round.type === "icebreaker") {
-        return { key: JSON.stringify(["card", round.no, host()]), tone, build: () => [h("div", { class: "trim" }), icebreaker(round)] };
+        return { key: JSON.stringify(["card", round.no, host(), state.roundCount]), tone, build: () => [h("div", { class: "trim" }), icebreaker(round)] };
     }
-    if (round.isRevealed) return { key: JSON.stringify(["result", round.no, host()]), tone, build: () => result(round) };
+    if (round.isRevealed) return { key: JSON.stringify(["result", round.no, host(), state.roundCount]), tone, build: () => result(round) };
 
     const pending = round.pendingVoterIds.filter(id => mine.includes(id));
     if (pending.length === 0) {
@@ -169,8 +174,10 @@ const button = (label, onclick, props = {}) => h("button", { class: "button", ty
 const linkButton = (label, onclick, props = {}) => h("button", { class: "link", type: "button", onclick, ...props }, label);
 const countdown = () => deadline !== null && h("p", { class: "countdown", role: "timer" });
 
+const progress = round => `سؤال ${round.no} من ${state.roundCount}`;
+
 const roundBar = round => h("div", { class: "bar" },
-    h("p", {}, `سؤال ${round.no} من ${state.roundCount}`),
+    h("p", { class: "progress" }, progress(round)),
     linkButton("القايمة", openMenu));
 
 /* Lobby */
@@ -186,6 +193,7 @@ function sharedLobby() {
         h("h1", { tabindex: "-1" }, "مين بيلعب؟"),
         playerList(),
         count < state.maxPlayers && addPlayerForm("room-nickname", "ضيف لاعب"),
+        ownQuestions(),
     ], startButton(state.minPlayers - count));
 }
 
@@ -205,10 +213,17 @@ function lobby() {
         count < state.maxPlayers && h("details", {},
             h("summary", {}, "فيه حد هيلعب معاك على نفس الموبايل؟"),
             addPlayerForm("room-nickname", "اسمه إيه؟")),
+        ownQuestions(),
     ], amHost()
         ? startButton(state.minPlayers - count)
         : h("p", { class: "hint", role: "status" }, `اللعبة هتبدأ من عند ${host().name}.`));
 }
+
+const ownQuestions = () => h("div", {},
+    linkButton("ضيف سؤال من عندك", openQuestionForm),
+    h("p", { class: "hint", role: "status" }, state.addedQuestionCount > 0
+        ? `أسئلة ضفتوها: ${state.addedQuestionCount}. هتظهر وسط اللعب.`
+        : "محدش هيشوفه غير لما ييجي دوره."));
 
 // Both only exist on secure origins. The code itself always works.
 const canShare = Boolean(navigator.share || navigator.clipboard);
@@ -261,7 +276,7 @@ function curtainFor(round, voterId, pending) {
     const votedHere = mine.some(id => round.candidateIds.includes(id) && !pending.includes(id));
     return createCurtain({
         name: nameOf(voterId),
-        status: votedHere ? "الصوت اتسجل." : `سؤال ${round.no} من ${state.roundCount}`,
+        status: votedHere ? "الصوت اتسجل." : progress(round),
         onOpen: () => {
             openedFor = voterId;
             render();
@@ -415,6 +430,7 @@ function drawMenu() {
         h("div", { class: "bar" }, h("h2", {}, "اللاعيبة"), linkButton("اقفل", () => menu.close())),
         playerList(),
         onePhone && activePlayers().length < state.maxPlayers && round?.no < state.roundCount && addPlayerForm("menu-nickname", "ضيف لاعب"),
+        button("ضيف سؤال", openQuestionForm, quiet),
         amHost() && h("label", { class: "switch" },
             h("input", {
                 type: "checkbox", checked: state.revealScenarioVoters,
@@ -424,6 +440,31 @@ function drawMenu() {
         amHost() && canReveal && button("اكشف من غير الباقي", async () => { if (await reveal(round)) menu.close(); }, quiet),
         amHost() && button("إنهاء اللعبة", () => ask(confirmEnd), quiet),
         !onePhone && button("اخرج من اللعبة", () => ask(confirmLeave), quiet)));
+}
+
+/** Drawn once and then left alone, because updates from the room must not wipe a half-written question. */
+function openQuestionForm() {
+    menuPage = () => { };
+    const done = h("p", { class: "hint", role: "status" });
+    const form = h("form", {
+        class: "menu-body",
+        autocomplete: "off",
+        onsubmit: async event => {
+            event.preventDefault();
+            done.textContent = "";
+            document.querySelector(".notice-error")?.remove();
+            if (!await run("/questions", readQuestion(form))) return;
+            done.textContent = "السؤال اتضاف، واتحفظ كمان في «أسئلتي».";
+            for (const box of form.querySelectorAll("textarea, [name=Options]")) box.value = "";
+        },
+    },
+        h("div", { class: "bar" }, h("h2", { tabindex: "-1" }, "سؤال من عندك"), linkButton("اقفل", () => menu.close())),
+        document.getElementById("question-fields").content.cloneNode(true),
+        h("button", { class: "button" }, "ضيف السؤال"),
+        done);
+    menu.replaceChildren(form);
+    setUpQuestionForm(form);
+    if (!menu.open) menu.showModal();
 }
 
 function ask(page) {

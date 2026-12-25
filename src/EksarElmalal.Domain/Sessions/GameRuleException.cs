@@ -20,6 +20,10 @@ public enum GameError
     AlreadyVoted,
     VotingClosed,
     InvalidChoice,
+    DeckFull,
+    QuestionAlreadyInGame,
+    QuestionAlreadyOwned,
+    TooManyOwnQuestions,
 }
 
 public sealed class GameRuleException(GameError error) : Exception($"The game refused the action: {error}.")

@@ -85,16 +85,16 @@ public class DeckComposerTests
     }
 
     [Fact]
-    public void Pinned_questions_always_get_in()
+    public void Questions_added_in_the_room_always_get_in()
     {
         for (var seed = 0; seed < 50; seed++)
         {
             DeckCandidate[] pinned =
             [
-                .. Enumerable.Range(0, 3).Select(_ => new DeckCandidate(Question(QuestionType.Icebreaker), DateTimeOffset.UnixEpoch, true)),
-                .. Enumerable.Range(0, 2).Select(_ => new DeckCandidate(Question(QuestionType.YesNo), null, true)),
+                .. Enumerable.Range(0, 3).Select(_ => new DeckCandidate(Question(QuestionType.Icebreaker), DateTimeOffset.UnixEpoch, DeckPriority.Required)),
+                .. Enumerable.Range(0, 2).Select(_ => new DeckCandidate(Question(QuestionType.YesNo, Boldness.VeryBold, Vibes.Engaged), null, DeckPriority.Required)),
             ];
-            var deck = Compose([.. Pool(10), .. pinned], count: 5, seed);
+            var deck = Compose([.. Pool(10), .. Preferred(10), .. pinned], count: 5, seed, max: Boldness.Light);
             Assert.Equal(5, deck.Count);
             Assert.All(pinned, c => Assert.Contains(c.Question, deck));
         }
@@ -105,8 +105,31 @@ public class DeckComposerTests
     {
         var bank = Question(QuestionType.YesNo, text: "عمرك نمت في المواصلات؟");
         var custom = Question(QuestionType.YesNo, text: "عمرك نِمت فى المواصلات");
-        Assert.Equal([custom], Compose([new(bank), new(custom, IsPinned: true)]));
+        Assert.Equal([custom], Compose([new(bank), new(custom, Priority: DeckPriority.Required)]));
     }
+
+    [Fact]
+    public void The_hosts_own_questions_get_half_the_deck_and_leave_room_for_the_bank()
+    {
+        for (var seed = 0; seed < 50; seed++)
+        {
+            var own = Preferred(10);
+            var deck = Compose([.. Pool(10), .. own], count: 10, seed, icebreakerEvery: 0);
+            Assert.InRange(deck.Count(q => own.Any(c => c.Question == q)), 5, 9);
+        }
+    }
+
+    [Fact]
+    public void Own_questions_nobody_has_seen_come_before_the_ones_already_played()
+    {
+        var unseen = Preferred(5);
+        var seen = Preferred(20).Select(c => c with { LastSeenAt = DateTimeOffset.UnixEpoch });
+        var deck = Compose([.. Pool(20), .. seen, .. unseen], count: 10);
+        Assert.All(unseen, c => Assert.Contains(c.Question, deck));
+    }
+
+    private static List<DeckCandidate> Preferred(int count) =>
+        [.. Enumerable.Range(0, count).Select(_ => new DeckCandidate(Question(QuestionType.YesNo), Priority: DeckPriority.Preferred))];
 
     [Fact]
     public void A_small_pool_gives_a_shorter_deck()

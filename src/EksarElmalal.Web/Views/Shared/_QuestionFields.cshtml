@@ -1,0 +1,38 @@
+@using EksarElmalal.Domain.Questions
+@using EksarElmalal.Web.Models
+@model QuestionForm
+@* Shared by the page for own questions and the dialog inside a room. site.css shows only what the chosen type needs. *@
+<fieldset class="field">
+    <legend>نوع السؤال</legend>
+    <div class="chips">
+        @foreach (var (type, name, _) in QuestionLabels.Types)
+        {
+            <label class="chip type-chip" data-type="@QuestionLabels.Key(type)">
+                <input type="radio" name="Type" value="@QuestionLabels.Key(type)" checked="@(Model.Type == type)" /><span>@name</span>
+            </label>
+        }
+    </div>
+</fieldset>
+
+<div class="field">
+    <label for="question-text">السؤال</label>
+    <textarea class="input" id="question-text" name="Text" rows="3" maxlength="@QuestionRules.MaxTextLength" required aria-describedby="question-help">@Model.Text</textarea>
+    <div id="question-help">
+        @foreach (var (type, _, help) in QuestionLabels.Types)
+        {
+            <p class="hint for-type" data-type="@QuestionLabels.Key(type)">@help</p>
+        }
+    </div>
+    <button class="link for-type" data-type="whoKnowsBest" data-insert="@QuestionRules.ArabicSubjectPlaceholder" type="button">حط مكان الاسم</button>
+</div>
+
+<fieldset class="field with-options">
+    <legend>الاختيارات</legend>
+    <div class="option-inputs">
+        @for (var i = 0; i < QuestionRules.MaxOptions; i++)
+        {
+            <input class="input" name="Options" value="@Model.Options.ElementAtOrDefault(i)" maxlength="@QuestionRules.MaxOptionLength"
+                   aria-label="اختيار @(i + 1)" placeholder="@(i < QuestionRules.MinOptions ? $"اختيار {i + 1}" : $"اختيار {i + 1} (لو حابب)")" />
+        }
+    </div>
+</fieldset>

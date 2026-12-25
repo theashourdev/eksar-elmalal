@@ -1,3 +1,4 @@
+using EksarElmalal.Application.Questions;
 using EksarElmalal.Contracts.Sessions;
 using EksarElmalal.Domain.Common;
 using EksarElmalal.Domain.Questions;
@@ -18,7 +19,8 @@ public sealed record RoomInvitation(string HostName, string? PreviousName);
 /// players that device may act for, so a client cannot claim to be someone else.
 /// </summary>
 public sealed class GameService(
-    IGameStore store, SessionGate gate, RoomRegistry rooms, IRoomNotifier notifier, IOptions<GameLimits> options, TimeProvider clock)
+    IGameStore store, DeckBuilder decks, QuestionLibrary library, SessionGate gate, RoomRegistry rooms, IRoomNotifier notifier,
+    IOptions<GameLimits> options, TimeProvider clock)
 {
     private const int RoomCodeAttempts = 5;
 
@@ -26,16 +28,24 @@ public sealed class GameService(
 
     private DateTimeOffset Now => clock.GetUtcNow();
 
+    public async Task<Visitor?> FindVisitorAsync(PublicId? id, CancellationToken ct) =>
+        id is { } known ? await store.FindVisitorAsync(known, ct) : null;
+
     /// <summary>Finds the visitor, or registers a new one if there is no cookie or its record is gone.</summary>
     public async Task<Visitor> GetOrAddVisitorAsync(PublicId? id, CancellationToken ct) =>
-        (id is { } known ? await store.FindVisitorAsync(known, ct) : null) ?? await store.AddVisitorAsync(Now, ct);
+        await FindVisitorAsync(id, ct) ?? await store.AddVisitorAsync(Now, ct);
 
     /// <returns>The room code.</returns>
     public async Task<string> CreateAsync(SessionSettings settings, string? hostNickname, Visitor host, CancellationToken ct)
     {
+        // Say so now, while the choices can still be changed.
+        if (settings.QuestionMix == QuestionMix.MineOnly
+            && !(await library.ListAsync(host.Id, ct)).Any(q => q.Suits(settings.Vibes, settings.MaxBoldness)))
+            throw new GameRuleException(GameError.NoQuestions);
+
         for (var attempt = 0; attempt < RoomCodeAttempts; attempt++)
         {
-            var session = Session.Create(settings, RoomCode.New(_limits.RoomCodeLength), _limits, Now);
+            var session = Session.Create(settings, RoomCode.New(_limits.RoomCodeLength), _limits, Now, host.Id);
             session.Join(hostNickname, host.Id, _limits, Now);
             if (await store.TryAddSessionAsync(session, ct)) return session.RoomCode;
         }
@@ -127,11 +137,22 @@ public sealed class GameService(
     public Task<RoomView> StartAsync(string roomCode, PublicId visitor, CancellationToken ct) =>
         ExecuteAsync(roomCode, visitor, async (session, visitorId) =>
         {
-            var pool = await store.GetDeckCandidatesAsync(DevicesIn(session), ct);
-            var deck = DeckComposer.Compose(
-                pool, session.Vibes, session.MaxBoldness, session.QuestionCount, _limits.IcebreakerEvery, Random.Shared);
+            var deck = await decks.BuildAsync(session, DevicesIn(session), _limits, ct);
             session.Start(ActingPlayer(session, visitorId), deck, _limits, Now);
             await MarkCurrentQuestionSeenAsync(session, ct);
+        }, ct);
+
+    /// <summary>Any player can add a question before or during the game. It is also kept among their own questions.</summary>
+    /// <exception cref="InvalidQuestionException">The question breaks the rules.</exception>
+    public Task<RoomView> AddQuestionAsync(string roomCode, PublicId visitor, AddQuestionRequest request, CancellationToken ct) =>
+        ExecuteAsync(roomCode, visitor, async (session, visitorId) =>
+        {
+            // Whoever adds it decides that it suits this group, so it takes the session's own vibes and limit.
+            var draft = QuestionDraft.Create(QuestionNames.ParseType(request.Type), request.Text,
+                QuestionLibrary.SuitableFor(session.Vibes, session.MaxBoldness), session.MaxBoldness, request.Options);
+            session.EnsureCanAddQuestion(draft.Type, draft.Text, _limits);
+            var question = await library.AddOrUpdateAsync(visitorId, draft, ct);
+            session.AddQuestion(question, _limits, Random.Shared, Now);
         }, ct);
 
     public Task<RoomView> VoteAsync(string roomCode, PublicId visitor, VoteRequest request, CancellationToken ct) =>

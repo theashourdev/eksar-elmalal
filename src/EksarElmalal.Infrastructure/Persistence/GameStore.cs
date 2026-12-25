@@ -1,17 +1,13 @@
 using EksarElmalal.Application.Sessions;
 using EksarElmalal.Domain.Common;
-using EksarElmalal.Domain.Questions;
 using EksarElmalal.Domain.Sessions;
 using EksarElmalal.Domain.Visitors;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace EksarElmalal.Infrastructure.Persistence;
 
 internal sealed class GameStore(GameDbContext db) : IGameStore
 {
-    private const int UniqueIndexViolation = 2601;
-
     // Votes are internal to the domain so nothing else can read them before reveal, hence the name in a string.
     private IQueryable<Session> FullSessions =>
         db.Sessions.Include(s => s.Players).Include("Rounds.Votes").AsSplitQuery();
@@ -53,22 +49,11 @@ internal sealed class GameStore(GameDbContext db) : IGameStore
             await db.SaveChangesAsync(ct);
             return true;
         }
-        catch (DbUpdateException e) when (e.InnerException is SqlException { Number: UniqueIndexViolation })
+        catch (DbUpdateException e) when (e.IsUniqueViolation())
         {
             db.ChangeTracker.Clear();
             return false;
         }
-    }
-
-    public async Task<IReadOnlyList<DeckCandidate>> GetDeckCandidatesAsync(
-        IReadOnlyCollection<long> visitorIds, CancellationToken ct)
-    {
-        var questions = await db.Questions.AsNoTracking().Where(q => q.OwnerVisitorId == null && q.IsActive).ToListAsync(ct);
-        var seen = await db.SeenQuestions.Where(s => visitorIds.Contains(s.VisitorId))
-            .GroupBy(s => s.QuestionId)
-            .Select(g => new { QuestionId = g.Key, SeenAt = g.Max(s => s.SeenAt) })
-            .ToDictionaryAsync(s => s.QuestionId, s => s.SeenAt, ct);
-        return [.. questions.Select(q => new DeckCandidate(q, seen.TryGetValue(q.Id, out var at) ? at : null))];
     }
 
     public async Task MarkSeenAsync(

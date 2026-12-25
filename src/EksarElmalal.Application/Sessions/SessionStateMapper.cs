@@ -1,4 +1,4 @@
-using System.Text.Json;
+using EksarElmalal.Application.Questions;
 using EksarElmalal.Contracts.Sessions;
 using EksarElmalal.Domain.Sessions;
 
@@ -10,7 +10,7 @@ internal static class SessionStateMapper
         this Session session, GameLimits limits, long version, Func<Player, bool> isConnected, DateTimeOffset now) => new(
         version,
         session.RoomCode,
-        Name(session.Mode),
+        QuestionNames.Of(session.Mode),
         session.Status switch
         {
             SessionStatus.Lobby => "lobby",
@@ -24,17 +24,18 @@ internal static class SessionStateMapper
         [.. session.Players.OrderBy(p => p.Seat).Select(p =>
             new PlayerState(p.PublicId.Value, p.Nickname, p.Seat == session.HostSeat, p.IsActive, isConnected(p)))],
         session.Rounds.Count,
+        session.AddedQuestionIds.Count,
         session.Status == SessionStatus.InProgress ? ToState(session, session.CurrentRound!, limits, now) : null,
         session.Status == SessionStatus.Finished ? session.PublicId.Value : null);
 
     private static RoundState ToState(Session session, Round round, GameLimits limits, DateTimeOffset now) => new(
         round.RoundNo,
-        Name(round.Type),
+        QuestionNames.Of(round.Type),
         round.DisplayText,
         round.Options,
         round.Subject?.PublicId.Value,
         round.Status == RoundStatus.Revealed,
-        Name(round.VoteVisibility),
+        QuestionNames.Of(round.VoteVisibility),
         Ids(session.GetPlayersInCurrentRound()),
         Ids(session.GetPendingVoters()),
         round.VoteCount,
@@ -48,6 +49,4 @@ internal static class SessionStateMapper
         Ids(result.CorrectGuessers));
 
     private static IReadOnlyList<string> Ids(IEnumerable<Player> players) => [.. players.Select(p => p.PublicId.Value)];
-
-    private static string Name<T>(T value) where T : struct, Enum => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
 }

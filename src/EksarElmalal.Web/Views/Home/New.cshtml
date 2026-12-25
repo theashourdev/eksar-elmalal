@@ -1,8 +1,9 @@
 @using EksarElmalal.Domain.Questions
 @using EksarElmalal.Domain.Sessions
+@using EksarElmalal.Web.Models
 @using Microsoft.Extensions.Options
 @inject IOptions<GameLimits> Limits
-@model EksarElmalal.Web.Models.NewGameForm
+@model NewGameForm
 @{
     ViewData["Title"] = "لعبة جديدة | اكسر الملل";
     var error = ViewData["Error"] as string;
@@ -11,8 +12,9 @@
         (SessionPreset.Friends, "صحاب"), (SessionPreset.Family, "عيلة"), (SessionPreset.Engaged, "مخطوبين"),
         (SessionPreset.Mix, "مكس"), (SessionPreset.Custom, "مخصص"),
     ];
-    (Vibes Value, string Label)[] vibes = [(Vibes.Friends, "صحاب"), (Vibes.Family, "عيلة"), (Vibes.Engaged, "مخطوبين")];
-    (Boldness Value, string Label)[] levels = [(Boldness.Light, "خفيف"), (Boldness.Bold, "جريء"), (Boldness.VeryBold, "جريء أوي")];
+    var ownQuestions = (int)ViewData["OwnQuestions"]!;
+    (QuestionMix Value, string Label)[] mixes =
+        [(QuestionMix.Both, "الاتنين مع بعض"), (QuestionMix.BankOnly, "أسئلة اللعبة"), (QuestionMix.MineOnly, $"أسئلتي ({ownQuestions})")];
     var counts = new[] { 5, 10, 15, 20, 30 }.Where(n => n >= Limits.Value.MinQuestions && n <= Limits.Value.MaxQuestions);
 }
 <main class="screen">
@@ -49,7 +51,7 @@
                 <div class="custom-vibes">
                     <p id="custom-label">اخلطوا أسئلة من:</p>
                     <div class="chips" role="group" aria-labelledby="custom-label">
-                        @foreach (var (value, label) in vibes)
+                        @foreach (var (value, label) in QuestionLabels.Vibes)
                         {
                             <label class="chip"><input type="checkbox" name="CustomVibes" value="@value" checked="@Model.CustomVibes.Contains(value)" /><span>@label</span></label>
                         }
@@ -60,7 +62,7 @@
             <fieldset class="field">
                 <legend>الجرأة لحد فين؟</legend>
                 <div class="chips">
-                    @foreach (var (value, label) in levels)
+                    @foreach (var (value, label) in QuestionLabels.Levels)
                     {
                         <label class="chip"><input type="radio" name="Boldness" value="@value" checked="@(Model.Boldness == value)" /><span>@label</span></label>
                     }
@@ -77,6 +79,19 @@
                     }
                 </div>
             </fieldset>
+
+            @if (ownQuestions > 0)
+            {
+                <fieldset class="field">
+                    <legend>الأسئلة منين؟</legend>
+                    <div class="chips">
+                        @foreach (var (value, label) in mixes)
+                        {
+                            <label class="chip"><input type="radio" name="QuestionMix" value="@value" checked="@(Model.QuestionMix == value)" /><span>@label</span></label>
+                        }
+                    </div>
+                </fieldset>
+            }
 
             <label class="switch timer-option">
                 <input type="checkbox" name="UseTimer" value="true" checked="@Model.UseTimer" />

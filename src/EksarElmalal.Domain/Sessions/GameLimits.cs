@@ -17,6 +17,9 @@ public sealed record GameLimits
     public int VoteSeconds { get; init; } = 30;
     public int RoomCodeLength { get; init; } = 6;
 
+    /// <summary>How many questions one visitor can keep, however they were added.</summary>
+    public int MaxOwnQuestions { get; init; } = 500;
+
     /// <summary>How long a dropped connection still counts as connected, so a brief loss changes nothing.</summary>
     public int DisconnectGraceSeconds { get; init; } = 8;
 
@@ -30,5 +33,6 @@ public sealed record GameLimits
         && MinVotersForAnonymity >= 3
         && VoteSeconds is >= 5 and <= 250
         && RoomCodeLength is >= RoomCode.MinLength and <= RoomCode.MaxLength
+        && MaxOwnQuestions is >= 1 and <= 5000
         && DisconnectGraceSeconds >= 1 && HostHandoverSeconds >= DisconnectGraceSeconds;
 }

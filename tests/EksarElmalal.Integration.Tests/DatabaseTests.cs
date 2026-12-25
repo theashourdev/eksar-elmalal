@@ -47,8 +47,8 @@ public class DatabaseTests(GameApp app)
     {
         var existing = await db.Questions.AsNoTracking()
             .FirstAsync(q => q.OwnerVisitorId == null && q.Type == QuestionType.YesNo);
-        db.Questions.Add(Question.Create(existing.Type, existing.Text + " !!", Vibes.All, Boldness.Light, [],
-            QuestionSource.Bank, null, Now));
+        db.Questions.Add(Question.Create(
+            QuestionDraft.Create(existing.Type, existing.Text + " !!", Vibes.All, Boldness.Light, []), QuestionSource.Bank, null, Now));
 
         await AssertUniqueViolation(db);
     });
@@ -122,8 +122,8 @@ public class DatabaseTests(GameApp app)
         db.Visitors.Add(visitor);
         await db.SaveChangesAsync();
 
-        var question = Question.Create(QuestionType.Scenario, $"تختار إيه؟ {Guid.NewGuid()}", Vibes.Friends,
-            Boldness.Light, ["ده", "ده برضه"], QuestionSource.Custom, visitor.Id, Now);
+        var question = Question.Create(QuestionDraft.Create(QuestionType.Scenario, $"تختار إيه؟ {Guid.NewGuid()}", Vibes.Friends,
+            Boldness.Light, ["ده", "ده برضه"]), QuestionSource.Custom, visitor.Id, Now);
         db.Questions.Add(question);
         await db.SaveChangesAsync();
 

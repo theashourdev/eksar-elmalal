@@ -3,7 +3,7 @@
 This is the agreed blueprint for the game described in the SRS (`وثيقة-متطلبات-نظام-اكسر-الملل-srs.md`).
 It records decisions and the reasons behind them. When a decision changes, change it here first.
 
-**Status:** steps 1 to 4 of 7 are done. Both modes can be played from start to finish. See [Build order](#build-order).
+**Status:** steps 1 to 5 of 7 are done. Both modes can be played from start to finish, with the built-in questions or your own. See [Build order](#build-order).
 
 ## Running it
 
@@ -24,8 +24,8 @@ on its first start. Tests create their own throwaway database and drop it afterw
 |---|---|---|
 | `EksarElmalal.Domain` | Game rules, state machine, vote visibility, scoring | Nothing |
 | `EksarElmalal.Contracts` | DTOs, hub events, question pack format. A mobile client can reuse it. | Nothing |
-| `EksarElmalal.Application` | Use cases, question pipeline, interfaces | Domain, Contracts |
-| `EksarElmalal.Infrastructure` | EF Core, caching, question providers, seeding, cleanup job | Application |
+| `EksarElmalal.Application` | Use cases, question sources and pipeline, interfaces | Domain, Contracts |
+| `EksarElmalal.Infrastructure` | EF Core, seeding, cleanup job | Application |
 | `EksarElmalal.Web` | MVC views, `GameHub`, identity, rate limiting, headers | Infrastructure |
 
 Controllers and the hub only translate requests into calls to `GameService`. The room screen is one Razor page whose plain
@@ -47,7 +47,7 @@ Database keys never leave the server. Anything a client can see uses one of thes
 - **Not a permission.** An unguessable id does not replace access checks. Every command still checks who is asking.
 - **Enforced.** There is no `{id}` catch-all route, and a test fails if a contract exposes a non-string id.
 
-URLs: `/new` to set up a game, `/r/{roomCode}` to play, and `/results/{publicId}` for the final card. The results link is
+URLs: `/new` to set up a game, `/r/{roomCode}` to play, `/questions` for your own questions, and `/results/{publicId}` for the final card. The results link is
 meant to be shared, so that page only ever contains what players already saw at reveal.
 
 ## Database
@@ -55,7 +55,7 @@ meant to be shared, so that page only ever contains what players already saw at 
 | Table | Purpose | Key constraint |
 |---|---|---|
 | `Visitors` | Anonymous browser or device | Unique `PublicId` |
-| `Sessions` | Settings, status, `HostSeat`, `RowVersion` | `RoomCode` unique among active sessions only |
+| `Sessions` | Settings, status, `HostSeat`, question mix and added question ids, `RowVersion` | `RoomCode` unique among active sessions only |
 | `Players` | Nickname, seat, `ControllerVisitorId` | Unique nickname and unique seat per session |
 | `Questions` | Text, options, type, vibes, boldness, source | Unique content hash per owner |
 | `Rounds` | The deck, with a copy of each question | Unique `(SessionId, RoundNo)` |
@@ -90,7 +90,7 @@ so callers must run one command at a time per session.
 
 | Direction | Messages |
 |---|---|
-| HTTP POST | Every action, in both modes: create, join, start, vote, reveal, next, settings, remove, end |
+| HTTP POST | Every action, in both modes: create, join, add a question, start, vote, reveal, next, settings, remove, end |
 | Hub to client | `State` with the whole room after any change, and `Removed` when a device no longer belongs to it |
 
 **The hub takes no commands.** The first design sent votes and host actions through it. Keeping them on the HTTP API means one
@@ -143,22 +143,32 @@ flood. Votes still reach every phone in milliseconds (see [Performance](#perform
 ## Questions
 
 ```
-Providers (Bank | Custom | JSON | AI later)
-  → validate → normalize Arabic → deduplicate → filter → compose deck → save → play
+Written, imported or generated → tidy and validate (QuestionDraft) → save
+Sources (bank | host's own | added in the room | AI later) → DeckBuilder → DeckComposer → rounds
 ```
 
-- **One set of rules** (`QuestionRules`) applies to every source.
+- **One set of rules** (`QuestionRules`) applies to every source. A `Question` can only be made from a `QuestionDraft`, which
+  cannot exist unless it passed them.
+- **To add a source**, implement `IQuestionSourceProvider` and register it in `InfrastructureSetup`. Filtering, duplicates,
+  repeats, balance and order then work the same for its questions.
 - **Duplicates** are found by a hash of the normalized text, which ignores tashkeel, punctuation and spelling variants
   such as أ/إ/آ.
-- **The deck** takes questions added for this session first, then ones nobody in the room has seen, then the ones seen longest
-  ago. It balances the types, avoids the same type twice in a row, gets bolder as it goes, and spreads كسر رتم cards evenly.
-  If too few questions match, the game is shorter.
+- **The deck** takes questions added in the room first, then the host's own up to half of what is left, then ones nobody in the
+  room has seen, then the ones seen longest ago. It balances the types, avoids the same type twice in a row, gets bolder as it
+  goes, and spreads كسر رتم cards evenly. If too few questions match, the game is shorter.
 - **The bank** is `src/EksarElmalal.Infrastructure/Seeding/bank.ar-EG.json`. To change it, edit the file and restart. Seeding
   adds new questions, updates changed ones and retires removed ones. It never touches players' questions.
 - **The bank file uses the import/export format**, so it is also the reference example for question packs.
-- **`{player}`** is replaced with the subject's name. Word these questions without gendered verbs, because the game does not
-  know the player's gender: «إيه الأكلة المفضلة عند {player}؟», not «{player} بيحب ياكل إيه؟».
-- **Custom questions** are visible only to their creator and the session they are used in. They never enter the bank.
+- **`{player}`** is replaced with the subject's name. People can type `{الاسم}` instead. Word these
+  questions without gendered verbs, because the game does not know the player's gender: «إيه الأكلة المفضلة عند {player}؟», not «{player} بيحب ياكل إيه؟».
+- **Own questions** (`/questions`) are listed only for their creator and never enter the bank. They belong to the visitor cookie, so
+  clearing the browser loses them unless they were exported. People who have some choose at setup between the bank, their own or
+  both. The choice stays with whoever created the room, so a later host's questions never appear uninvited.
+- **Adding a question in a room** is open to every player, before or during the game. During the game it replaces a random round
+  nobody has seen, and only makes the game longer when no such round is left. Opened rounds never change. The room sees how many
+  were added, not what they say. The question takes the session's vibes and boldness and is also kept in the writer's own list.
+- **Import and export** use the same JSON format as the bank. An import adds everything or nothing, names the first question that is
+  wrong, and skips questions the person already has. `wwwroot/samples/questions.example.json` is the example people download.
 - **AI, later:** it will run while players wait in the lobby and fall back to the bank if it is slow or fails.
 
 ## Design
@@ -197,7 +207,7 @@ elsewhere only as a trim. Each question type owns one of its colours, so players
 ## Configuration
 
 The `Game` section of `appsettings.json` holds the limits: players, questions, icebreaker spacing, anonymity threshold, vote
-time and room code length. The app refuses to start if a value is out of range.
+time, room code length and how many questions one person can keep. The app refuses to start if a value is out of range.
 
 ## Security
 
@@ -213,7 +223,9 @@ time and room code length. The app refuses to start if a value is out of range.
 | XSS | User text is inserted as text, never as HTML, with a strict CSP |
 | CSRF | Anti-forgery tokens on forms and API calls. The hub only sends, and the `SameSite=Lax` cookie keeps other sites from opening it. |
 | Flooding | ASP.NET Core rate limiting for HTTP, including opening hub connections. The hub accepts no calls. |
-| Malicious imports | Size, count and length limits. Unknown fields or values reject the whole file. |
+| Malicious imports | 2 MB, 500 questions per person, and length limits. Unknown fields or values reject the whole file. |
+| Misleading text | Invisible and direction-changing characters are removed from names and questions |
+| Reaching someone else's questions | Every query for own questions includes the owner from the cookie. A stranger's id behaves like a missing one. |
 
 ## Cleanup
 
@@ -262,6 +274,6 @@ No project file names a version. To move to another one, for example .NET 11, ch
 - [x] **2. Game engine:** state machine, deck composer, scoring, all tested without a UI
 - [x] **3. Pass & Play:** visitor cookie and the first playable screens
 - [x] **4. Multi-Device:** SignalR, reconnecting, host handover
-- [ ] **5. Custom questions** and JSON import/export
+- [x] **5. Custom questions** and JSON import/export
 - [ ] **6. Hardening:** CSP, rate limits, load test, cleanup job, hotspot option
 - [ ] **7. AI question provider,** later

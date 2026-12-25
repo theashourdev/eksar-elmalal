@@ -9,7 +9,8 @@ public sealed record SessionSettings(
     int QuestionCount,
     Vibes CustomVibes = Vibes.None,
     bool RevealScenarioVoters = false,
-    bool UseTimer = false)
+    bool UseTimer = false,
+    QuestionMix QuestionMix = QuestionMix.BankOnly)
 {
     public Vibes Vibes => Preset switch
     {
@@ -21,7 +22,7 @@ public sealed record SessionSettings(
     };
 
     public bool AreValid(GameLimits limits) =>
-        Enum.IsDefined(Mode) && Enum.IsDefined(Preset) && Enum.IsDefined(MaxBoldness)
+        Enum.IsDefined(Mode) && Enum.IsDefined(Preset) && Enum.IsDefined(MaxBoldness) && Enum.IsDefined(QuestionMix)
         && QuestionCount >= limits.MinQuestions && QuestionCount <= limits.MaxQuestions
         && Vibes != Vibes.None && (Vibes & ~Vibes.All) == 0
         && (Preset == SessionPreset.Custom || CustomVibes == Vibes.None)

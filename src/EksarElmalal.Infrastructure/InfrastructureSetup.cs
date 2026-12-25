@@ -1,3 +1,4 @@
+using EksarElmalal.Application.Questions;
 using EksarElmalal.Application.Sessions;
 using EksarElmalal.Infrastructure.Persistence;
 using EksarElmalal.Infrastructure.Seeding;
@@ -39,7 +40,16 @@ public static class InfrastructureSetup
         });
         services.AddScoped<QuestionBankSeeder>();
         services.AddScoped<IGameStore, GameStore>();
+        services.AddScoped<IQuestionStore, QuestionStore>();
         services.AddScoped<GameService>();
+        services.AddScoped<QuestionLibrary>();
+
+        // A new source of questions only needs to be added here.
+        services.AddScoped<DeckBuilder>();
+        services.AddScoped<IQuestionSourceProvider, BankQuestions>();
+        services.AddScoped<IQuestionSourceProvider, HostQuestions>();
+        services.AddScoped<IQuestionSourceProvider, RoomQuestions>();
+
         services.AddSingleton<SessionGate>();
         services.AddSingleton<RoomRegistry>();
         services.AddHealthChecks().AddDbContextCheck<GameDbContext>();

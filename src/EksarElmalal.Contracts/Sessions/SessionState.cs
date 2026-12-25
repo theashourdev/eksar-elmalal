@@ -8,6 +8,7 @@ public sealed record RoomView(SessionState State, IReadOnlyList<string> MyPlayer
 /// <param name="Version">Always increasing. Ignore a state with a lower version than the one you have.</param>
 /// <param name="Mode">passAndPlay or multiDevice.</param>
 /// <param name="Phase">lobby, playing, finished or abandoned.</param>
+/// <param name="AddedQuestionCount">How many questions players added in this room. Their text stays a surprise.</param>
 /// <param name="ResultsId">Public id for the results page, once the session has finished.</param>
 public sealed record SessionState(
     long Version,
@@ -19,6 +20,7 @@ public sealed record SessionState(
     bool RevealScenarioVoters,
     IReadOnlyList<PlayerState> Players,
     int RoundCount,
+    int AddedQuestionCount,
     RoundState? Round,
     string? ResultsId);
 
@@ -58,6 +60,10 @@ public sealed record TallyState(string? TargetId, int? Option, int Count, IReadO
 public sealed record ApiError(string Code, string Message);
 
 public sealed record AddPlayerRequest(string? Nickname);
+
+/// <param name="Text">In whoKnowsBest, {الاسم} or {player} stands for the player being guessed about.</param>
+/// <param name="Options">Two to four choices, only for scenario and whoKnowsBest.</param>
+public sealed record AddQuestionRequest(string? Type, string? Text, IReadOnlyList<string?>? Options = null);
 
 public sealed record SettingsRequest(bool RevealScenarioVoters);
 

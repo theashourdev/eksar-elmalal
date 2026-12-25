@@ -26,6 +26,9 @@ public static class QuestionRules
     /// <summary>Replaced with the subject player's name when a <see cref="QuestionType.WhoKnowsBest"/> round starts.</summary>
     public const string SubjectPlaceholder = "{player}";
 
+    /// <summary>What people type and see instead, because Latin braces are awkward inside Arabic text.</summary>
+    public const string ArabicSubjectPlaceholder = "{الاسم}";
+
     public static IEnumerable<QuestionError> Validate(
         QuestionType type, string? text, Vibes vibes, Boldness boldness, IReadOnlyList<string> options)
     {

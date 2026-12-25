@@ -33,8 +33,18 @@ internal sealed class TestGame
         if (type == QuestionType.WhoKnowsBest) text += " عن {player}";
         string[] options = type is QuestionType.WhoKnowsBest or QuestionType.Scenario ? ["أ", "ب", "ج"] : [];
         return Questions.Question.Create(
-            type, text, vibes, boldness, options, QuestionSource.Bank, null, DateTimeOffset.UnixEpoch);
+            QuestionDraft.Create(type, text, vibes, boldness, options), QuestionSource.Bank, null, DateTimeOffset.UnixEpoch);
     }
+
+    /// <summary>A question as it looks once it has been saved, with a database key.</summary>
+    public static Question SavedQuestion(QuestionType type = QuestionType.YesNo, string? text = null)
+    {
+        var question = Question(type, text: text);
+        typeof(Question).GetProperty(nameof(Questions.Question.Id))!.SetValue(question, (long)Interlocked.Increment(ref _questionNumber));
+        return question;
+    }
+
+    public void Add(Question question) => Session.AddQuestion(question, Limits, new Random(1), Now);
 
     public Player Join(int number, string? nickname = null) =>
         Session.Join(nickname ?? $"لاعب {number}", number, Limits, Now);

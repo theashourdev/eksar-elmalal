@@ -9,6 +9,7 @@
 </div>
 <p id="connection" class="connection" role="status" hidden>النت قطع. بنرجّعك مكانك…</p>
 <dialog id="menu" class="menu" aria-label="القايمة"></dialog>
+<template id="question-fields"><partial name="_QuestionFields" model="new EksarElmalal.Web.Models.QuestionForm()" /></template>
 <script type="application/json" id="initial-view">@Json.Serialize(Model)</script>
 @section Scripts {
     @if (Model.State.Mode == "multiDevice")

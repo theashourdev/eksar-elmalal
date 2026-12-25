@@ -26,6 +26,10 @@ public static class GameMessages
         GameError.AlreadyVoted => "الصوت ده متسجل خلاص.",
         GameError.VotingClosed => "وقت التصويت خلص.",
         GameError.InvalidChoice => "اختار حاجة من الموجود.",
+        GameError.DeckFull => "اللعبة دي اتضاف لها كفاية أسئلة.",
+        GameError.QuestionAlreadyInGame => "السؤال ده موجود في اللعبة دي.",
+        GameError.QuestionAlreadyOwned => "السؤال ده موجود في أسئلتك.",
+        GameError.TooManyOwnQuestions => $"أقصى عدد لأسئلتك {limits.MaxOwnQuestions}. امسح حاجة من «أسئلتي» الأول.",
         _ => TryAgain,
     };
 }

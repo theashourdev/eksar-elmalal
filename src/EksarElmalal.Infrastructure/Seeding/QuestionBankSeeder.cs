@@ -26,11 +26,10 @@ public sealed class QuestionBankSeeder(GameDbContext db, TimeProvider clock, ILo
 
         foreach (var draft in drafts)
         {
-            if (existing.Remove(Convert.ToHexString(ArabicText.ContentHash(draft.Type, draft.Text)), out var question))
-                question.Update(draft.Text, draft.Vibes, draft.Boldness, draft.Options);
+            if (existing.Remove(Convert.ToHexString(draft.ContentHash), out var question))
+                question.Update(draft);
             else
-                db.Questions.Add(Question.Create(draft.Type, draft.Text, draft.Vibes, draft.Boldness, draft.Options,
-                    QuestionSource.Bank, ownerVisitorId: null, clock.GetUtcNow()));
+                db.Questions.Add(Question.Create(draft, QuestionSource.Bank, ownerVisitorId: null, clock.GetUtcNow()));
         }
 
         foreach (var removed in existing.Values) removed.Retire();

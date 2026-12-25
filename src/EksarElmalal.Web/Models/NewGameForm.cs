@@ -11,6 +11,7 @@ public sealed class NewGameForm
     public Vibes[] CustomVibes { get; set; } = [];
     public Boldness Boldness { get; set; } = Boldness.Bold;
     public int QuestionCount { get; set; } = 10;
+    public QuestionMix QuestionMix { get; set; } = QuestionMix.BankOnly;
     public bool RevealScenarioVoters { get; set; }
     public bool UseTimer { get; set; }
 
@@ -18,5 +19,6 @@ public sealed class NewGameForm
         Mode, Preset, Boldness, QuestionCount,
         Preset == SessionPreset.Custom ? CustomVibes.Aggregate(Vibes.None, (all, vibe) => all | vibe) : Vibes.None,
         RevealScenarioVoters,
-        UseTimer && Mode == PlayMode.MultiDevice);
+        UseTimer && Mode == PlayMode.MultiDevice,
+        QuestionMix);
 }

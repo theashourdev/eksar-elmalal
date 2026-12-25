@@ -42,6 +42,8 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
     {
         b.Property(x => x.RoomCode).HasMaxLength(RoomCode.MaxLength).IsUnicode(false);
         b.Property(x => x.RowVersion).IsRowVersion();
+        b.Property(x => x.QuestionMix).HasDefaultValue(QuestionMix.BankOnly).HasSentinel((QuestionMix)0);
+        b.HasOne<Visitor>().WithMany().HasForeignKey(x => x.QuestionOwnerVisitorId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(x => x.PublicId).IsUnique();
         b.HasIndex(x => x.RoomCode).IsUnique()
             .HasFilter($"[Status] IN ({(int)SessionStatus.Lobby}, {(int)SessionStatus.InProgress})");

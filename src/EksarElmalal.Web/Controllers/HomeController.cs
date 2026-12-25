@@ -1,3 +1,4 @@
+using EksarElmalal.Application.Questions;
 using EksarElmalal.Application.Sessions;
 using EksarElmalal.Domain.Common;
 using EksarElmalal.Domain.Sessions;
@@ -8,7 +9,7 @@ using Microsoft.Extensions.Options;
 
 namespace EksarElmalal.Web.Controllers;
 
-public sealed class HomeController(GameService game, IOptions<GameLimits> limits) : Controller
+public sealed class HomeController(GameService game, QuestionLibrary library, IOptions<GameLimits> limits) : Controller
 {
     [HttpGet("/")]
     public async Task<IActionResult> Index(CancellationToken ct)
@@ -29,12 +30,14 @@ public sealed class HomeController(GameService game, IOptions<GameLimits> limits
     }
 
     [HttpGet("/new")]
-    public IActionResult New() => View(new NewGameForm());
+    public async Task<IActionResult> New(CancellationToken ct) =>
+        // People who wrote questions want to see them, so mix them in unless told otherwise.
+        View(new NewGameForm { QuestionMix = await CountOwnQuestionsAsync(ct) > 0 ? QuestionMix.Both : QuestionMix.BankOnly });
 
     [HttpPost("/new")]
     public async Task<IActionResult> New(NewGameForm form, CancellationToken ct)
     {
-        if (!ModelState.IsValid) return Refuse(GameError.InvalidSettings);
+        if (!ModelState.IsValid) return await RefuseAsync(GameError.InvalidSettings);
         try
         {
             var visitor = await game.GetOrAddVisitorAsync(User.GetVisitorId(), ct);
@@ -44,11 +47,12 @@ public sealed class HomeController(GameService game, IOptions<GameLimits> limits
         }
         catch (GameRuleException e)
         {
-            return Refuse(e.Error);
+            return await RefuseAsync(e.Error);
         }
 
-        ViewResult Refuse(GameError error)
+        async Task<ViewResult> RefuseAsync(GameError error)
         {
+            await CountOwnQuestionsAsync(ct);
             Response.StatusCode = StatusCodes.Status400BadRequest;
             ViewData["Error"] = GameMessages.For(error, limits.Value);
             return View("New", form);
@@ -65,6 +69,14 @@ public sealed class HomeController(GameService game, IOptions<GameLimits> limits
     [IgnoreAntiforgeryToken]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult Error() => View();
+
+    /// <summary>Also tells the form, which offers own questions only to people who have some.</summary>
+    private async Task<int> CountOwnQuestionsAsync(CancellationToken ct)
+    {
+        var count = await game.FindVisitorAsync(User.GetVisitorId(), ct) is { } visitor ? await library.CountAsync(visitor.Id, ct) : 0;
+        ViewData["OwnQuestions"] = count;
+        return count;
+    }
 
     internal static ViewResult RoomNotFound(Controller controller)
     {

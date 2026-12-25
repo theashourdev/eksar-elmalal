@@ -22,47 +22,35 @@ public sealed class Question
     public bool IsActive { get; private set; } = true;
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public static Question Create(
-        QuestionType type, string text, Vibes vibes, Boldness boldness, IReadOnlyList<string> options,
-        QuestionSource source, long? ownerVisitorId, DateTimeOffset now)
+    public static Question Create(QuestionDraft draft, QuestionSource source, long? ownerVisitorId, DateTimeOffset now) => new()
     {
-        ThrowIfInvalid(type, text, vibes, boldness, options);
-        return new Question
-        {
-            PublicId = PublicId.New(),
-            Type = type,
-            Text = text.Trim(),
-            Options = [.. options],
-            Vibes = vibes,
-            Boldness = boldness,
-            Source = source,
-            OwnerVisitorId = ownerVisitorId,
-            ContentHash = ArabicText.ContentHash(type, text),
-            CreatedAt = now,
-        };
-    }
+        PublicId = PublicId.New(),
+        Type = draft.Type,
+        Text = draft.Text,
+        Options = [.. draft.Options],
+        Vibes = draft.Vibes,
+        Boldness = draft.Boldness,
+        Source = source,
+        OwnerVisitorId = ownerVisitorId,
+        ContentHash = draft.ContentHash,
+        CreatedAt = now,
+    };
 
     /// <summary>Applies a new edition of the same question, meaning one with the same content hash.</summary>
-    public void Update(string text, Vibes vibes, Boldness boldness, IReadOnlyList<string> options)
+    public void Update(QuestionDraft draft)
     {
-        ThrowIfInvalid(Type, text, vibes, boldness, options);
-        if (!ArabicText.ContentHash(Type, text).AsSpan().SequenceEqual(ContentHash))
-            throw new ArgumentException("The new text is a different question.", nameof(text));
+        if (!draft.ContentHash.AsSpan().SequenceEqual(ContentHash))
+            throw new ArgumentException("The new text is a different question.", nameof(draft));
 
-        Text = text.Trim();
-        Vibes = vibes;
-        Boldness = boldness;
-        if (!Options.SequenceEqual(options)) Options = [.. options];
+        Text = draft.Text;
+        Vibes = draft.Vibes;
+        Boldness = draft.Boldness;
+        if (!Options.SequenceEqual(draft.Options)) Options = [.. draft.Options];
         IsActive = true;
     }
 
-    public void Retire() => IsActive = false;
+    /// <summary>Whether it can be asked in a session with these settings.</summary>
+    public bool Suits(Vibes vibes, Boldness maxBoldness) => IsActive && (Vibes & vibes) != 0 && Boldness <= maxBoldness;
 
-    private static void ThrowIfInvalid(
-        QuestionType type, string text, Vibes vibes, Boldness boldness, IReadOnlyList<string> options)
-    {
-        var errors = QuestionRules.Validate(type, text, vibes, boldness, options).ToList();
-        if (errors.Count > 0)
-            throw new ArgumentException($"Invalid question ({string.Join(", ", errors)}): {text}");
-    }
+    public void Retire() => IsActive = false;
 }

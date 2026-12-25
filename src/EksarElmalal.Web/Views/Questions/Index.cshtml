@@ -1,0 +1,79 @@
+@using EksarElmalal.Domain.Questions
+@using EksarElmalal.Web.Models
+@model IReadOnlyList<Question>
+@{
+    ViewData["Title"] = "أسئلتي | اكسر الملل";
+    var error = ViewData["Error"] as string;
+    var notice = TempData["Notice"] as string;
+}
+<main class="screen">
+    <div class="screen-body">
+        <div class="bar">
+            <h1>أسئلتي@(Model.Count > 0 ? $" ({Model.Count})" : "")</h1>
+            <a class="link" href="/">الرئيسية</a>
+        </div>
+        @if (error is not null)
+        {
+            <p class="notice notice-error" role="alert">@error</p>
+        }
+        else if (notice is not null)
+        {
+            <p class="notice" role="status">@notice</p>
+        }
+
+        @if (Model.Count == 0)
+        {
+            <p class="lead">اكتب أسئلة عن شلّتك، وهتلاقيها وسط اللعب.</p>
+        }
+        else
+        {
+            <p class="hint">بتظهر في الألعاب اللي بتفتحها إنت بس. القايمة مربوطة بالمتصفح ده، فنزّلها قبل ما تغيّره.</p>
+            <ul class="patches">
+                @foreach (var question in Model)
+                {
+                    <li class="patch" data-type="@QuestionLabels.Key(question.Type)">
+                        <p class="patch-type">@QuestionLabels.NameOf(question.Type)</p>
+                        <p class="patch-text" dir="auto">@QuestionLabels.TextOf(question)</p>
+                        @if (question.Options.Count > 0)
+                        {
+                            <ul class="patch-options">
+                                @foreach (var option in question.Options)
+                                {
+                                    <li><bdi>@option</bdi></li>
+                                }
+                            </ul>
+                        }
+                        <details>
+                            <summary aria-label="امسح: @QuestionLabels.TextOf(question)">امسح</summary>
+                            <button class="button button-quiet" form="delete-form" formaction="/questions/@question.PublicId.Value/delete">أيوه، امسحه خالص</button>
+                        </details>
+                    </li>
+                }
+            </ul>
+        }
+
+        <section class="field">
+            <h2>ملف أسئلة</h2>
+            <form method="post" action="/questions/import" enctype="multipart/form-data" id="import-form">
+                @Html.AntiForgeryToken()
+                <label class="file button button-quiet">
+                    ضيف أسئلة من ملف JSON
+                    <input type="file" name="file" accept=".json,application/json" />
+                </label>
+            </form>
+            <p class="notice notice-error" id="file-problem" role="alert" hidden>@QuestionMessages.FileTooLarge</p>
+            <p class="links">
+                <a class="link" href="~/samples/questions.example.json" download>نزّل مثال</a>
+                @if (Model.Count > 0)
+                {
+                    <a class="link" href="/questions/export" download>نزّل أسئلتي</a>
+                }
+            </p>
+        </section>
+    </div>
+    <div class="dock"><a class="button" href="/questions/new">ضيف سؤال</a></div>
+</main>
+<form id="delete-form" method="post">@Html.AntiForgeryToken()</form>
+@section Scripts {
+    <script type="module" src="~/js/questions.js"></script>
+}

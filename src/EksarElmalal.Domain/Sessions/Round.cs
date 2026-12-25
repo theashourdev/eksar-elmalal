@@ -11,6 +11,13 @@ public sealed class Round
     internal Round(Question question, byte roundNo)
     {
         RoundNo = roundNo;
+        SetQuestion(question);
+    }
+
+    /// <summary>Copies the question in. Only for a round nobody has seen.</summary>
+    internal void SetQuestion(Question question)
+    {
+        if (Status != RoundStatus.Pending) throw new InvalidOperationException("The round has already been opened.");
         QuestionId = question.Id == 0 ? null : question.Id;
         Type = question.Type;
         Text = question.Text;
@@ -73,6 +80,9 @@ public sealed class Round
         Status = RoundStatus.Voting;
         VotingEndsAt = voteSeconds is { } seconds ? now.AddSeconds(seconds) : null;
     }
+
+    internal bool Asks(QuestionType type, string text) =>
+        Type == type && ArabicText.Normalize(Text) == ArabicText.Normalize(text);
 
     internal bool IsOutOfTime(DateTimeOffset now) => VotingEndsAt <= now;
 

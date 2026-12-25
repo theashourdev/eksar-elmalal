@@ -78,7 +78,7 @@ body {
 
 h1, h2, p, ul, ol, fieldset, legend { margin: 0; padding: 0; border: 0; }
 ul, ol { list-style: none; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 
 :focus-visible { outline: 3px solid var(--on); outline-offset: 3px; }
@@ -149,6 +149,7 @@ h2 { font-size: 1.125rem; font-weight: 700; }
     padding: .5rem 0;
     border: 0;
     background: none;
+    color: inherit;
     font-weight: 600;
     text-decoration: underline;
     text-underline-offset: .3em;
@@ -169,6 +170,7 @@ legend { margin-bottom: .75rem; }
     background: transparent;
 }
 
+textarea.input { display: block; resize: vertical; }
 .input:focus { outline: none; border-color: var(--on); }
 
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -183,6 +185,39 @@ legend { margin-bottom: .75rem; }
 .custom-vibes p { margin-bottom: .5rem; }
 form:has([name="Preset"][value="Custom"]:checked) .custom-vibes { display: block; }
 form:has([name="Mode"][value="PassAndPlay"]:checked) .timer-option { display: none; }
+
+/* Writing a question: each type shows only its own help and boxes. */
+[data-type="whoAmongYou"] { --type: var(--blue); --on-type: var(--cotton); }
+[data-type="whoKnowsBest"] { --type: var(--red); --on-type: var(--cotton); }
+[data-type="scenario"] { --type: var(--green); --on-type: var(--cotton); }
+[data-type="yesNo"] { --type: var(--saffron); --on-type: var(--ink); }
+[data-type="icebreaker"] { --type: var(--cotton); --on-type: var(--ink); }
+.type-chip input:checked + span { background: var(--type); border-color: var(--on); color: var(--on-type); }
+.for-type, .with-options { display: none; }
+form:has([name="Type"][value="whoAmongYou"]:checked) .for-type[data-type="whoAmongYou"],
+form:has([name="Type"][value="whoKnowsBest"]:checked) .for-type[data-type="whoKnowsBest"],
+form:has([name="Type"][value="scenario"]:checked) .for-type[data-type="scenario"],
+form:has([name="Type"][value="yesNo"]:checked) .for-type[data-type="yesNo"],
+form:has([name="Type"][value="icebreaker"]:checked) .for-type[data-type="icebreaker"],
+form:has([name="Type"]:is([value="whoKnowsBest"], [value="scenario"]):checked) .with-options { display: block; }
+.link.for-type { justify-self: start; }
+.option-inputs { display: grid; gap: .5rem; }
+.links { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; }
+
+/* The browser's own file button cannot be translated, so the label stands in for it. */
+.file { position: relative; }
+.file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: inherit; }
+.file input::file-selector-button { cursor: inherit; }
+.file:has(input:focus-visible) { outline: 3px solid var(--on); outline-offset: 3px; }
+
+/* Own questions, sewn together like patches in their type's colour */
+.patches { display: grid; gap: .5rem; }
+.patch { display: grid; gap: .375rem; padding: 1rem 1.125rem .5rem; border: 2px solid var(--type); border-radius: .25rem; background: var(--type); color: var(--on-type); --on: var(--on-type); --outline: color-mix(in srgb, var(--on-type) 60%, transparent); outline: 2px dashed color-mix(in srgb, var(--on-type) 45%, transparent); outline-offset: -.5rem; }
+.patch[data-type="icebreaker"] { border-color: var(--ink); }
+.patch-type { font-size: .9375rem; }
+.patch-text { font-size: 1.1875rem; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+.patch-options { display: flex; flex-wrap: wrap; gap: .125rem 1rem; }
+.patch-options li { list-style: "– " inside; display: list-item; overflow-wrap: anywhere; }
 
 .switch { display: grid; grid-template-columns: auto 1fr; gap: .875rem; font-weight: 600; cursor: pointer; }
 .switch input { width: 1.5rem; height: 1.5rem; margin: .15rem 0 0; accent-color: var(--blue); }

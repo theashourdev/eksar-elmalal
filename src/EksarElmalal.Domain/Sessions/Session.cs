@@ -32,6 +32,14 @@ public sealed class Session
     /// <summary>What the host asked for. The deck can be shorter if too few questions match.</summary>
     public byte QuestionCount { get; private set; }
 
+    public QuestionMix QuestionMix { get; private set; }
+
+    /// <summary>Whose own questions to use. Fixed at creation, so a later host's private questions never show up uninvited.</summary>
+    public long? QuestionOwnerVisitorId { get; private set; }
+
+    /// <summary>Questions players added inside this room, before or during the game.</summary>
+    public IReadOnlyList<long> AddedQuestionIds { get; private set; } = [];
+
     /// <summary>Host option for مواقف واختيارات: show who picked what. Off unless the host turns it on.</summary>
     public bool RevealScenarioVoters { get; private set; }
 
@@ -55,9 +63,14 @@ public sealed class Session
 
     private IEnumerable<Player> ActivePlayers => _players.Where(p => p.IsActive).OrderBy(p => p.Seat);
 
-    public static Session Create(SessionSettings settings, string roomCode, GameLimits limits, DateTimeOffset now)
+    /// <param name="creatorVisitorId">Needed when the settings ask for the creator's own questions.</param>
+    public static Session Create(
+        SessionSettings settings, string roomCode, GameLimits limits, DateTimeOffset now, long? creatorVisitorId = null)
     {
         Require(settings.AreValid(limits), GameError.InvalidSettings);
+        var usesOwnQuestions = settings.QuestionMix != QuestionMix.BankOnly;
+        if (usesOwnQuestions) ArgumentNullException.ThrowIfNull(creatorVisitorId);
+
         return new Session
         {
             PublicId = PublicId.New(),
@@ -67,6 +80,8 @@ public sealed class Session
             Vibes = settings.Vibes,
             MaxBoldness = settings.MaxBoldness,
             QuestionCount = (byte)settings.QuestionCount,
+            QuestionMix = settings.QuestionMix,
+            QuestionOwnerVisitorId = usesOwnQuestions ? creatorVisitorId : null,
             RevealScenarioVoters = settings.RevealScenarioVoters,
             VoteSeconds = settings.UseTimer ? (byte)limits.VoteSeconds : null,
             CreatedAt = now,
@@ -166,6 +181,43 @@ public sealed class Session
         OpenRound(1, limits, now);
     }
 
+    /// <summary>
+    /// Any player can add a question. In the lobby it is kept for the deck. During the game it takes the place of a
+    /// round nobody has seen yet, or goes at the end if every round left was also added by a player.
+    /// Rounds already opened are never touched.
+    /// </summary>
+    public void AddQuestion(Question question, GameLimits limits, Random random, DateTimeOffset now)
+    {
+        if (question.Id == 0) throw new ArgumentException("Save the question first.", nameof(question));
+        EnsureCanAddQuestion(question.Type, question.Text, limits);
+        Require(!AddedQuestionIds.Contains(question.Id), GameError.QuestionAlreadyInGame);
+
+        if (Status == SessionStatus.InProgress)
+        {
+            var open = _rounds.FindAll(IsReplaceable);
+            if (open.Count == 0) _rounds.Add(new Round(question, (byte)(_rounds.Count + 1)));
+            else (open.Find(r => r.Asks(question.Type, question.Text)) ?? open[random.Next(open.Count)]).SetQuestion(question);
+        }
+
+        AddedQuestionIds = [.. AddedQuestionIds, question.Id];
+        LastActivityAt = now;
+    }
+
+    /// <summary>Checks everything that can be known before the question is saved.</summary>
+    public void EnsureCanAddQuestion(QuestionType type, string text, GameLimits limits)
+    {
+        Require(!IsOver, GameError.SessionOver);
+        if (Status == SessionStatus.Lobby)
+        {
+            Require(AddedQuestionIds.Count < QuestionCount, GameError.DeckFull);
+            return;
+        }
+
+        // A match still waiting in the deck is not refused, because that would give away what is coming.
+        Require(!_rounds.Exists(r => r.Asks(type, text) && !IsReplaceable(r)), GameError.QuestionAlreadyInGame);
+        Require(_rounds.Count < limits.MaxQuestions || _rounds.Exists(IsReplaceable), GameError.DeckFull);
+    }
+
     /// <summary>Records a vote. Votes are final.</summary>
     public void SubmitVote(Player voter, Choice choice, DateTimeOffset now)
     {
@@ -239,6 +291,9 @@ public sealed class Session
     }
 
     public Scoreboard GetScoreboard(GameLimits limits) => Scoreboard.From(this, limits);
+
+    private bool IsReplaceable(Round round) =>
+        round.Status == RoundStatus.Pending && !(round.QuestionId is { } id && AddedQuestionIds.Contains(id));
 
     private void OpenRound(byte roundNo, GameLimits limits, DateTimeOffset now)
     {

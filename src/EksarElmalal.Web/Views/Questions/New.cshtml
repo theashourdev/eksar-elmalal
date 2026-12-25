@@ -1,0 +1,48 @@
+@using EksarElmalal.Domain.Questions
+@using EksarElmalal.Web.Models
+@model QuestionForm
+@{
+    ViewData["Title"] = "سؤال جديد | اكسر الملل";
+    var error = ViewData["Error"] as string;
+}
+<main class="screen">
+    <form class="screen-form" method="post" action="/questions/new" id="question-form" autocomplete="off">
+        @Html.AntiForgeryToken()
+        <div class="screen-body">
+            <div class="bar">
+                <h1>سؤال جديد</h1>
+                <a class="link" href="/questions">أسئلتي</a>
+            </div>
+            @if (error is not null)
+            {
+                <p class="notice notice-error" role="alert">@error</p>
+            }
+
+            <partial name="_QuestionFields" />
+
+            <fieldset class="field">
+                <legend>ينفع مع مين؟</legend>
+                <div class="chips">
+                    @foreach (var (value, name) in QuestionLabels.Vibes)
+                    {
+                        <label class="chip"><input type="checkbox" name="SuitsVibes" value="@value" checked="@Model.SuitsVibes.Contains(value)" /><span>@name</span></label>
+                    }
+                </div>
+            </fieldset>
+
+            <fieldset class="field">
+                <legend>جريء قد إيه؟</legend>
+                <div class="chips">
+                    @foreach (var (value, name) in QuestionLabels.Levels)
+                    {
+                        <label class="chip"><input type="radio" name="Boldness" value="@value" checked="@(Model.Boldness == value)" /><span>@name</span></label>
+                    }
+                </div>
+            </fieldset>
+        </div>
+        <div class="dock"><button class="button">ضيف السؤال</button></div>
+    </form>
+</main>
+@section Scripts {
+    <script type="module" src="~/js/questions.js"></script>
+}

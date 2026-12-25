@@ -1,6 +1,7 @@
 using EksarElmalal.Application.Sessions;
 using EksarElmalal.Contracts.Sessions;
 using EksarElmalal.Domain.Common;
+using EksarElmalal.Domain.Questions;
 using EksarElmalal.Domain.Sessions;
 using EksarElmalal.Web.Identity;
 using EksarElmalal.Web.Models;
@@ -36,6 +37,10 @@ public sealed class RoomApiController(GameService game) : ControllerBase
     [HttpPost("start")]
     public Task<RoomView> Start(string code, CancellationToken ct) => game.StartAsync(Clean(code), Visitor, ct);
 
+    [HttpPost("questions")]
+    public Task<RoomView> AddQuestion(string code, AddQuestionRequest request, CancellationToken ct) =>
+        game.AddQuestionAsync(Clean(code), Visitor, request, ct);
+
     [HttpPost("votes")]
     public Task<RoomView> Vote(string code, VoteRequest request, CancellationToken ct) =>
         game.VoteAsync(Clean(code), Visitor, request, ct);
@@ -66,6 +71,7 @@ internal sealed class GameErrorFilter(IOptions<GameLimits> limits) : IExceptionF
         var (status, error) = context.Exception switch
         {
             GameRuleException e => (StatusCodes.Status409Conflict, new ApiError(CodeOf(e.Error), GameMessages.For(e.Error, limits.Value))),
+            InvalidQuestionException e => (StatusCodes.Status400BadRequest, new ApiError(CodeOf(e.Errors[0]), QuestionMessages.For(e.Errors[0]))),
             SessionNotFoundException => (StatusCodes.Status404NotFound, new ApiError("notFound", GameMessages.RoomNotFound)),
             DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, new ApiError("conflict", GameMessages.TryAgain)),
             _ => (0, null!),
@@ -76,6 +82,6 @@ internal sealed class GameErrorFilter(IOptions<GameLimits> limits) : IExceptionF
         context.ExceptionHandled = true;
     }
 
-    private static string CodeOf(GameError error) =>
+    private static string CodeOf(Enum error) =>
         System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(error.ToString());
 }

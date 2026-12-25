@@ -5,10 +5,24 @@ using EksarElmalal.Domain.Questions;
 
 namespace EksarElmalal.Application.Questions;
 
-public sealed record QuestionDraft(
-    QuestionType Type, string Text, Vibes Vibes, Boldness Boldness, IReadOnlyList<string> Options);
+public enum QuestionPackError
+{
+    NotAPack,
+    UnsupportedVersion,
+    InvalidQuestion,
+    DuplicateQuestion,
+}
 
-public sealed class QuestionPackException(string message, Exception? inner = null) : Exception(message, inner);
+/// <param name="questionNumber">Which question is wrong, counting from 1. Null if it is the file itself.</param>
+/// <param name="reason">Why, when the error is <see cref="QuestionPackError.InvalidQuestion"/>.</param>
+public sealed class QuestionPackException(
+    QuestionPackError error, int? questionNumber = null, QuestionError? reason = null, Exception? inner = null)
+    : Exception($"Question pack refused: {error}, question {questionNumber}, {reason}.", inner)
+{
+    public QuestionPackError Error { get; } = error;
+    public int? QuestionNumber { get; } = questionNumber;
+    public QuestionError? Reason { get; } = reason;
+}
 
 /// <summary>Reads a pack strictly: unknown fields, unknown values and duplicates reject the whole pack.</summary>
 public static class QuestionPackReader
@@ -31,54 +45,44 @@ public static class QuestionPackReader
         }
         catch (JsonException e)
         {
-            throw new QuestionPackException("The file is not a valid question pack.", e);
+            throw new QuestionPackException(QuestionPackError.NotAPack, inner: e);
         }
 
-        if (pack is not { Format: QuestionPack.FormatName, Version: QuestionPack.CurrentVersion })
-            throw new QuestionPackException("Unsupported question pack format or version.");
+        if (pack is not { Format: QuestionPack.FormatName }) throw new QuestionPackException(QuestionPackError.NotAPack);
+        if (pack.Version != QuestionPack.CurrentVersion) throw new QuestionPackException(QuestionPackError.UnsupportedVersion);
 
         var drafts = new List<QuestionDraft>(pack.Questions.Count);
         var hashes = new HashSet<string>();
-        for (var i = 0; i < pack.Questions.Count; i++)
+        foreach (var item in pack.Questions)
         {
-            var number = i + 1;
-            var draft = ToDraft(pack.Questions[i] ?? throw new QuestionPackException($"Question {number} is empty."), number);
-            if (!hashes.Add(Convert.ToHexString(ArabicText.ContentHash(draft.Type, draft.Text))))
-                throw new QuestionPackException($"Question {number} is a duplicate: {draft.Text}");
+            var number = drafts.Count + 1;
+            var draft = ToDraft(item, number);
+            if (!hashes.Add(Convert.ToHexString(draft.ContentHash)))
+                throw new QuestionPackException(QuestionPackError.DuplicateQuestion, number);
             drafts.Add(draft);
         }
 
         return drafts;
     }
 
-    private static QuestionDraft ToDraft(QuestionPackItem item, int number)
+    // The serializer lets null through as a list item, whatever the type says.
+    private static QuestionDraft ToDraft(QuestionPackItem? item, int number)
     {
-        var type = item.Type switch
-        {
-            "whoAmongYou" => QuestionType.WhoAmongYou,
-            "whoKnowsBest" => QuestionType.WhoKnowsBest,
-            "scenario" => QuestionType.Scenario,
-            "yesNo" => QuestionType.YesNo,
-            "icebreaker" => QuestionType.Icebreaker,
-            _ => throw new QuestionPackException($"Question {number} has an unknown type."),
-        };
-
-        var vibes = item.Vibes.Aggregate(Vibes.None, (all, vibe) => all | vibe switch
-        {
-            "friends" => Vibes.Friends,
-            "family" => Vibes.Family,
-            "engaged" => Vibes.Engaged,
-            _ => throw new QuestionPackException($"Question {number} has an unknown vibe."),
-        });
+        if (item is null) throw Invalid(QuestionError.TextMissing);
 
         // Checked before the cast, which would wrap 257 around to 1.
-        if (item.Boldness is < (int)Boldness.Light or > (int)Boldness.VeryBold)
-            throw new QuestionPackException($"Question {number} has an unknown boldness.");
+        if (item.Boldness is < (int)Boldness.Light or > (int)Boldness.VeryBold) throw Invalid(QuestionError.UnknownBoldness);
+        try
+        {
+            return QuestionDraft.Create(QuestionNames.ParseType(item.Type), item.Text,
+                QuestionNames.ParseVibes(item.Vibes), (Boldness)item.Boldness, item.Options);
+        }
+        catch (InvalidQuestionException e)
+        {
+            throw Invalid(e.Errors[0], e);
+        }
 
-        var draft = new QuestionDraft(type, item.Text, vibes, (Boldness)item.Boldness, item.Options ?? []);
-        var errors = QuestionRules.Validate(draft.Type, draft.Text, draft.Vibes, draft.Boldness, draft.Options).ToList();
-        return errors.Count == 0
-            ? draft
-            : throw new QuestionPackException($"Question {number} is invalid: {string.Join(", ", errors)}.");
+        QuestionPackException Invalid(QuestionError reason, Exception? inner = null) =>
+            new(QuestionPackError.InvalidQuestion, number, reason, inner);
     }
 }

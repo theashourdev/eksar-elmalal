@@ -1,8 +1,19 @@
 namespace EksarElmalal.Domain.Questions;
 
 /// <param name="LastSeenAt">When someone in the room was last asked this. Null if never.</param>
-/// <param name="IsPinned">Added for this session, so it takes priority over everything else.</param>
-public sealed record DeckCandidate(Question Question, DateTimeOffset? LastSeenAt = null, bool IsPinned = false);
+public sealed record DeckCandidate(
+    Question Question, DateTimeOffset? LastSeenAt = null, DeckPriority Priority = DeckPriority.Normal);
+
+public enum DeckPriority
+{
+    Normal,
+
+    /// <summary>From the host's own questions. They get up to half the deck before anything else is picked.</summary>
+    Preferred,
+
+    /// <summary>Added for this very session, so it always gets in, whatever its vibes and boldness.</summary>
+    Required,
+}
 
 /// <summary>
 /// Picks and orders the questions for a session, from any mix of sources. It avoids repeats, balances the types,
@@ -15,20 +26,21 @@ public static class DeckComposer
         IEnumerable<DeckCandidate> pool, Vibes vibes, Boldness maxBoldness, int count, int icebreakerEvery, Random random)
     {
         var candidates = pool
-            .Where(c => c.Question.IsActive && (c.Question.Vibes & vibes) != 0 && c.Question.Boldness <= maxBoldness)
+            .Where(c => IsRequired(c) || c.Question.Suits(vibes, maxBoldness))
             .GroupBy(c => Convert.ToHexString(c.Question.ContentHash))
             .Select(MergeDuplicates)
             .ToList();
+        candidates = Promote(candidates, count, random);
 
         var cards = candidates.Where(c => c.Question.Type == QuestionType.Icebreaker).ToList();
         var votes = candidates.Where(c => c.Question.Type != QuestionType.Icebreaker).ToList();
 
-        // The usual share of cards, bent as needed so that every pinned question gets in.
+        // The usual share of cards, bent as needed so that every required question gets in.
         var share = icebreakerEvery == 0 ? 0 : count / icebreakerEvery;
-        var pinnedCards = Math.Min(cards.Count(c => c.IsPinned), count);
-        var roomForCards = Math.Max(count - votes.Count(c => c.IsPinned), pinnedCards);
+        var requiredCards = Math.Min(cards.Count(IsRequired), count);
+        var roomForCards = Math.Max(count - votes.Count(IsRequired), requiredCards);
 
-        var icebreakers = Pick(cards, Math.Clamp(share, pinnedCards, roomForCards), random);
+        var icebreakers = Pick(cards, Math.Clamp(share, requiredCards, roomForCards), random);
         var voting = Pick(votes, count - icebreakers.Count, random);
 
         return Interleave(OrderVoting(voting, random), icebreakers);
@@ -38,19 +50,31 @@ public static class DeckComposer
     private static DeckCandidate MergeDuplicates(IEnumerable<DeckCandidate> copies)
     {
         var all = copies.ToList();
-        return all.MaxBy(c => c.IsPinned)! with { LastSeenAt = all.Max(c => c.LastSeenAt) };
+        return all.MaxBy(c => c.Priority)! with { LastSeenAt = all.Max(c => c.LastSeenAt) };
     }
 
-    /// <summary>Pinned first, then never seen, then the ones seen longest ago.</summary>
+    /// <summary>Makes enough preferred questions required to fill half of what is still open, starting with unseen ones.</summary>
+    private static List<DeckCandidate> Promote(List<DeckCandidate> candidates, int count, Random random)
+    {
+        var open = Math.Max(0, count - candidates.Count(IsRequired));
+        var preferred = candidates.Where(c => c.Priority == DeckPriority.Preferred).ToArray();
+        random.Shuffle(preferred);
+        var promoted = preferred.OrderBy(c => c.LastSeenAt ?? DateTimeOffset.MinValue).Take((open + 1) / 2).ToHashSet();
+        return [.. candidates.Select(c => promoted.Contains(c) ? c with { Priority = DeckPriority.Required } : c)];
+    }
+
+    private static bool IsRequired(DeckCandidate candidate) => candidate.Priority == DeckPriority.Required;
+
+    /// <summary>Required first, then never seen, then the ones seen longest ago.</summary>
     private static List<Question> Pick(List<DeckCandidate> candidates, int count, Random random)
     {
         var shuffled = candidates.ToArray();
         random.Shuffle(shuffled);
 
         var picked = new List<Question>();
-        TakeBalanced(shuffled.Where(c => c.IsPinned));
-        TakeBalanced(shuffled.Where(c => !c.IsPinned && c.LastSeenAt is null));
-        picked.AddRange(shuffled.Where(c => !c.IsPinned && c.LastSeenAt is not null)
+        TakeBalanced(shuffled.Where(IsRequired));
+        TakeBalanced(shuffled.Where(c => !IsRequired(c) && c.LastSeenAt is null));
+        picked.AddRange(shuffled.Where(c => !IsRequired(c) && c.LastSeenAt is not null)
             .OrderBy(c => c.LastSeenAt).Take(count - picked.Count).Select(c => c.Question));
         return picked;
 

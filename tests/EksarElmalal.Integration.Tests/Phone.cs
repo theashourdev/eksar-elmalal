@@ -40,6 +40,13 @@ internal sealed partial class Phone(HttpClient client)
         foreach (var name in names.Skip(1)) await Post("/players", new AddPlayerRequest(name));
     }
 
+    /// <summary>Opens a one-phone room with a choice of where the questions come from.</summary>
+    public async Task OpenRoomWith(string questionMix, params string[] names)
+    {
+        await EnterRoom(await SubmitForm(client, names[0], "Friends", "VeryBold", questionMix: questionMix));
+        foreach (var name in names.Skip(1)) await Post("/players", new AddPlayerRequest(name));
+    }
+
     /// <summary>Opens a room others join from their own phones.</summary>
     public static async Task<Phone> Host(GameApp app, string name, bool useTimer = false)
     {
@@ -57,7 +64,7 @@ internal sealed partial class Phone(HttpClient client)
 
     public async Task<HttpResponseMessage> TryJoin(string code, string name)
     {
-        var token = FormToken().Match(await client.GetStringAsync($"/r/{code}")).Groups[1].Value;
+        var token = await PageToken(client, $"/r/{code}");
         return await client.PostAsync($"/r/{code}/join", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = token, ["nickname"] = name,
@@ -75,16 +82,20 @@ internal sealed partial class Phone(HttpClient client)
         MyPlayerIds = (await client.GetFromJsonAsync<RoomView>(Url("")))!.MyPlayerIds;
     }
 
-    public static async Task<HttpResponseMessage> SubmitForm(HttpClient client, string nickname, string preset, string boldness, string mode = "PassAndPlay", bool useTimer = false)
+    public static async Task<HttpResponseMessage> SubmitForm(HttpClient client, string nickname, string preset, string boldness, string mode = "PassAndPlay", bool useTimer = false, string questionMix = "BankOnly")
     {
-        var token = FormToken().Match(await client.GetStringAsync("/new")).Groups[1].Value;
+        var token = await PageToken(client, "/new");
         return await client.PostAsync("/new", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = token, ["Nickname"] = nickname, ["Preset"] = preset,
             ["Boldness"] = boldness, ["QuestionCount"] = "5",
             ["Mode"] = mode, ["UseTimer"] = useTimer ? "true" : "false",
+            ["QuestionMix"] = questionMix,
         }));
     }
+
+    public static async Task<string> PageToken(HttpClient client, string path) =>
+        FormToken().Match(await client.GetStringAsync(path)).Groups[1].Value;
 
     public string Url(string path) => $"/api/rooms/{Code}{path}";
 
