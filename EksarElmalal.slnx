@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EksarElmalal.Application/EksarElmalal.Application.csproj" />
+    <Project Path="src/EksarElmalal.Contracts/EksarElmalal.Contracts.csproj" />
+    <Project Path="src/EksarElmalal.Domain/EksarElmalal.Domain.csproj" />
+    <Project Path="src/EksarElmalal.Infrastructure/EksarElmalal.Infrastructure.csproj" />
+    <Project Path="src/EksarElmalal.Web/EksarElmalal.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EksarElmalal.Domain.Tests/EksarElmalal.Domain.Tests.csproj" />
+    <Project Path="tests/EksarElmalal.Integration.Tests/EksarElmalal.Integration.Tests.csproj" />
+  </Folder>
+</Solution>

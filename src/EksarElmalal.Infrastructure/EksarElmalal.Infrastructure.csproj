@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" />
+    <ProjectReference Include="../EksarElmalal.Application/EksarElmalal.Application.csproj" />
+    <!-- WithCulture=false: otherwise "ar-EG" in the name moves the file into a satellite assembly. -->
+    <EmbeddedResource Include="Seeding/bank.ar-EG.json" LogicalName="bank.ar-EG.json" WithCulture="false" />
+  </ItemGroup>
+</Project>

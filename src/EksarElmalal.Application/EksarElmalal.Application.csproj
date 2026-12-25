@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../EksarElmalal.Contracts/EksarElmalal.Contracts.csproj" />
+    <ProjectReference Include="../EksarElmalal.Domain/EksarElmalal.Domain.csproj" />
+  </ItemGroup>
+</Project>

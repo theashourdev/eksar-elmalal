@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <ProjectReference Include="../EksarElmalal.Infrastructure/EksarElmalal.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

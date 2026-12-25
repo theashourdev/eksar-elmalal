@@ -1,0 +1,11 @@
+body {
+    margin: 0;
+    font-family: system-ui, "Segoe UI", Tahoma, sans-serif;
+    line-height: 1.6;
+}
+
+main {
+    max-width: 40rem;
+    margin-inline: auto;
+    padding: 2rem 1rem;
+}
