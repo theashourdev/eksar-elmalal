@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using EksarElmalal.Application.Sessions;
 using EksarElmalal.Domain.Common;
 using EksarElmalal.Domain.Visitors;
 using EksarElmalal.Infrastructure.Persistence;
@@ -16,7 +17,7 @@ public static class VisitorIdentity
 {
     private const string Scheme = CookieAuthenticationDefaults.AuthenticationScheme;
 
-    public static IServiceCollection AddVisitorIdentity(this IServiceCollection services, IHostEnvironment environment)
+    public static IServiceCollection AddVisitorIdentity(this IServiceCollection services)
     {
         services.AddDataProtection().SetApplicationName("EksarElmalal").PersistKeysToDbContext<GameDbContext>();
         services.AddAuthentication(Scheme).AddCookie(options =>
@@ -25,10 +26,15 @@ public static class VisitorIdentity
             options.Cookie.HttpOnly = true;
             options.Cookie.IsEssential = true;
             options.Cookie.SameSite = SameSiteMode.Lax;
-            options.Cookie.SecurePolicy =
-                environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
-            options.ExpireTimeSpan = TimeSpan.FromDays(180);
+            options.ExpireTimeSpan = Visitor.RememberedFor;
             options.SlidingExpiration = true;
+
+            // Issuing a cookie records the visit elsewhere, so only a renewal has to do it here.
+            options.Events.OnCheckSlidingExpiration = context =>
+                context.ShouldRenew && context.Principal?.GetVisitorId() is { } visitor
+                    ? context.HttpContext.RequestServices.GetRequiredService<GameService>()
+                        .MarkVisitorSeenAsync(visitor, context.HttpContext.RequestAborted)
+                    : Task.CompletedTask;
 
             // There is no login page to send anyone to.
             options.Events.OnRedirectToLogin = context =>

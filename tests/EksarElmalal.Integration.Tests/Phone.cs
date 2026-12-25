@@ -71,7 +71,7 @@ internal sealed partial class Phone(HttpClient client)
         }));
     }
 
-    private async Task EnterRoom(HttpResponseMessage redirect)
+    public async Task EnterRoom(HttpResponseMessage redirect)
     {
         Assert.Equal(HttpStatusCode.Redirect, redirect.StatusCode);
         var location = redirect.Headers.Location!.OriginalString;

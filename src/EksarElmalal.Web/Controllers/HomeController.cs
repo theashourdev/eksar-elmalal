@@ -1,10 +1,13 @@
+using System.Globalization;
 using EksarElmalal.Application.Questions;
 using EksarElmalal.Application.Sessions;
 using EksarElmalal.Domain.Common;
 using EksarElmalal.Domain.Sessions;
 using EksarElmalal.Web.Identity;
 using EksarElmalal.Web.Models;
+using EksarElmalal.Web.Security;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
 namespace EksarElmalal.Web.Controllers;
@@ -35,6 +38,7 @@ public sealed class HomeController(GameService game, QuestionLibrary library, IO
         View(new NewGameForm { QuestionMix = await CountOwnQuestionsAsync(ct) > 0 ? QuestionMix.Both : QuestionMix.BankOnly });
 
     [HttpPost("/new")]
+    [EnableRateLimiting(RateLimits.Create)]
     public async Task<IActionResult> New(NewGameForm form, CancellationToken ct)
     {
         if (!ModelState.IsValid) return await RefuseAsync(GameError.InvalidSettings);
@@ -65,10 +69,16 @@ public sealed class HomeController(GameService game, QuestionLibrary library, IO
             ? View(board)
             : RoomNotFound(this);
 
-    [Route("/error")]
+    /// <summary>Shown in place of a request that failed, whatever its method was.</summary>
+    [Route("/error/{status:int}")]
     [IgnoreAntiforgeryToken]
+    [DisableRateLimiting]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public IActionResult Error() => View();
+    public IActionResult Error()
+    {
+        // Not a parameter: binding one would read the form again, and a form that is too large is why we may be here.
+        return View(int.Parse((string)RouteData.Values["status"]!, CultureInfo.InvariantCulture));
+    }
 
     /// <summary>Also tells the form, which offers own questions only to people who have some.</summary>
     private async Task<int> CountOwnQuestionsAsync(CancellationToken ct)

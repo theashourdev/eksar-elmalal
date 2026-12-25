@@ -6,6 +6,7 @@ namespace EksarElmalal.Web.Models;
 public static class GameMessages
 {
     public const string RoomNotFound = "الأوضة دي مش موجودة أو خلصت. ابدأ لعبة جديدة.";
+    public const string SlowDown = "على مهلك شوية. استنى ثانية وجرّب تاني.";
     public const string TryAgain = "حصلت حاجة في نفس اللحظة. جرّب تاني.";
 
     public static string For(GameError error, GameLimits limits) => error switch

@@ -26,6 +26,11 @@ public sealed class GameApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Game", _connectionString);
         builder.UseSetting("Database:MigrateOnStartup", "true");
 
+        // Every test shares one address here. HardeningTests sets its own limits.
+        builder.UseSetting("RateLimits:AddressCreationsPerTenMinutes", "100000");
+        builder.UseSetting("RateLimits:AddressBurst", "100000");
+        builder.UseSetting("RateLimits:VisitorBurst", "100000");
+
         // Short enough to wait for in a test.
         builder.UseSetting("Game:DisconnectGraceSeconds", "1");
         builder.UseSetting("Game:HostHandoverSeconds", "3");

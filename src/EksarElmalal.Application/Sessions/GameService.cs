@@ -1,3 +1,4 @@
+using System.Text.Json;
 using EksarElmalal.Application.Questions;
 using EksarElmalal.Contracts.Sessions;
 using EksarElmalal.Domain.Common;
@@ -32,8 +33,17 @@ public sealed class GameService(
         id is { } known ? await store.FindVisitorAsync(known, ct) : null;
 
     /// <summary>Finds the visitor, or registers a new one if there is no cookie or its record is gone.</summary>
-    public async Task<Visitor> GetOrAddVisitorAsync(PublicId? id, CancellationToken ct) =>
-        await FindVisitorAsync(id, ct) ?? await store.AddVisitorAsync(Now, ct);
+    public async Task<Visitor> GetOrAddVisitorAsync(PublicId? id, CancellationToken ct)
+    {
+        if (await FindVisitorAsync(id, ct) is not { } known) return await store.AddVisitorAsync(Now, ct);
+
+        // Saved along with whatever they came to do.
+        known.Seen(Now);
+        return known;
+    }
+
+    /// <summary>Call when the visitor's cookie is renewed. Visitors whose cookie has run out are deleted.</summary>
+    public Task MarkVisitorSeenAsync(PublicId id, CancellationToken ct) => store.MarkVisitorSeenAsync(id, Now, ct);
 
     /// <returns>The room code.</returns>
     public async Task<string> CreateAsync(SessionSettings settings, string? hostNickname, Visitor host, CancellationToken ct)
@@ -114,6 +124,19 @@ public sealed class GameService(
         }
 
         Publish(session);
+    }
+
+    /// <summary>Closes a room nobody has touched since a given time, and tells any phone that still shows it.</summary>
+    public async Task<bool> CloseIfIdleAsync(PublicId sessionId, string roomCode, DateTimeOffset idleSince, CancellationToken ct)
+    {
+        using var turn = await gate.EnterAsync(roomCode, ct);
+        if (await store.FindSessionAsync(sessionId, ct) is not { IsOver: false } session || session.LastActivityAt >= idleSince)
+            return false;
+
+        session.Abandon(Now);
+        await store.SaveAsync(ct);
+        Publish(session);
+        return true;
     }
 
     /// <summary>Adds someone who plays on this same device.</summary>
@@ -197,10 +220,8 @@ public sealed class GameService(
         }, ct);
 
     /// <summary>The shareable final card. Open to anyone with the link, so it holds only names, points and titles.</summary>
-    public async Task<Scoreboard?> GetResultsAsync(PublicId sessionId, CancellationToken ct) =>
-        await store.FindSessionAsync(sessionId, ct) is { Status: SessionStatus.Finished } session
-            ? session.GetScoreboard(_limits)
-            : null;
+    public async Task<GameResults?> GetResultsAsync(PublicId sessionId, CancellationToken ct) =>
+        await store.FindResultsJsonAsync(sessionId, ct) is { } json ? JsonSerializer.Deserialize<GameResults>(json) : null;
 
     private async Task<RoomView> ExecuteAsync(
         string roomCode, PublicId visitor, Func<Session, long, Task> command, CancellationToken ct)
@@ -208,15 +229,26 @@ public sealed class GameService(
         using var turn = await gate.EnterAsync(roomCode, ct);
         var (session, visitorId) = await LoadAsync(roomCode, visitor, ct);
         var devices = DevicesIn(session);
+        var wasOver = session.IsOver;
         await command(session, visitorId);
 
         // On one shared phone the group reveals together, so the last voter does not see the result alone.
         if (session.Mode == PlayMode.MultiDevice) session.TryAutoReveal(p => IsConnected(session, p), Now);
+        if (!wasOver && session.Status == SessionStatus.Finished) store.AddSummary(Summarize(session));
         await store.SaveAsync(ct);
 
         foreach (var device in devices.Except(DevicesIn(session)))
             notifier.Removed(session.PublicId, rooms.Remove(session.PublicId, device));
         return new RoomView(Publish(session), IdsOf(session, visitorId));
+    }
+
+    private SessionSummary Summarize(Session session)
+    {
+        var board = session.GetScoreboard(_limits);
+        var results = new GameResults(
+            [.. board.Titles.Select(t => new TitleResult(QuestionNames.Of(t.Title), [.. t.Winners.Select(p => p.Nickname)]))],
+            [.. board.Scores.Select(s => new ScoreResult(s.Player.Nickname, s.Points))]);
+        return new SessionSummary { SessionId = session.Id, ResultsJson = JsonSerializer.Serialize(results), CreatedAt = Now };
     }
 
     private SessionState Publish(Session session)

@@ -10,6 +10,8 @@ public interface IGameStore
     Task<Visitor?> FindVisitorAsync(PublicId id, CancellationToken ct);
     Task<Visitor> AddVisitorAsync(DateTimeOffset now, CancellationToken ct);
 
+    Task MarkVisitorSeenAsync(PublicId id, DateTimeOffset now, CancellationToken ct);
+
     /// <summary>The newest session with this code that the visitor ever joined, whether or not it is over.</summary>
     Task<Session?> FindSessionAsync(string roomCode, long visitorId, CancellationToken ct);
 
@@ -25,5 +27,10 @@ public interface IGameStore
     Task<bool> TryAddSessionAsync(Session session, CancellationToken ct);
 
     Task MarkSeenAsync(long questionId, IReadOnlyCollection<long> visitorIds, DateTimeOffset now, CancellationToken ct);
+
+    /// <summary>Keeps the final card of a session. Saved with the next save.</summary>
+    void AddSummary(SessionSummary summary);
+
+    Task<string?> FindResultsJsonAsync(PublicId sessionId, CancellationToken ct);
     Task SaveAsync(CancellationToken ct);
 }

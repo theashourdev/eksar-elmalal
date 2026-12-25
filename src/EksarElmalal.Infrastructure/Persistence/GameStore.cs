@@ -23,6 +23,9 @@ internal sealed class GameStore(GameDbContext db) : IGameStore
         return visitor;
     }
 
+    public Task MarkVisitorSeenAsync(PublicId id, DateTimeOffset now, CancellationToken ct) =>
+        db.Visitors.Where(v => v.PublicId == id).ExecuteUpdateAsync(v => v.SetProperty(x => x.LastSeenAt, now), ct);
+
     public Task<Session?> FindSessionAsync(string roomCode, long visitorId, CancellationToken ct) =>
         FullSessions.Where(s => s.RoomCode == roomCode && s.Players.Any(p => p.ControllerVisitorId == visitorId))
             .OrderByDescending(s => s.Id).FirstOrDefaultAsync(ct);
@@ -67,6 +70,12 @@ internal sealed class GameStore(GameDbContext db) : IGameStore
             else db.SeenQuestions.Add(new SeenQuestion { VisitorId = visitorId, QuestionId = questionId, SeenAt = now });
         }
     }
+
+    public void AddSummary(SessionSummary summary) => db.SessionSummaries.Add(summary);
+
+    public Task<string?> FindResultsJsonAsync(PublicId sessionId, CancellationToken ct) =>
+        db.SessionSummaries.Where(x => db.Sessions.Any(s => s.Id == x.SessionId && s.PublicId == sessionId))
+            .Select(x => x.ResultsJson).FirstOrDefaultAsync(ct);
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }

@@ -2,14 +2,16 @@ using EksarElmalal.Application.Sessions;
 using EksarElmalal.Domain.Sessions;
 using EksarElmalal.Web.Identity;
 using EksarElmalal.Web.Models;
+using EksarElmalal.Web.Security;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using QRCoder;
 
 namespace EksarElmalal.Web.Controllers;
 
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class RoomController(GameService game, IOptions<GameLimits> limits) : Controller
+public sealed class RoomController(GameService game, RoomCodeGuard guard, IOptions<GameLimits> limits) : Controller
 {
     /// <summary>The page the whole game is played on, or the way in for someone who has the link but is not playing yet.</summary>
     [HttpGet("/r/{code}")]
@@ -38,9 +40,11 @@ public sealed class RoomController(GameService game, IOptions<GameLimits> limits
     }
 
     [HttpPost("/r/{code}/join")]
+    [EnableRateLimiting(RateLimits.Create)]
     public async Task<IActionResult> Join(string code, string? nickname, CancellationToken ct)
     {
         if (RoomCode.Clean(code) is not { } roomCode) return HomeController.RoomNotFound(this);
+        if (!guard.CanTry(HttpContext)) return StatusCode(StatusCodes.Status429TooManyRequests);
         try
         {
             var visitor = await game.GetOrAddVisitorAsync(User.GetVisitorId(), ct);
@@ -55,13 +59,14 @@ public sealed class RoomController(GameService game, IOptions<GameLimits> limits
         }
         catch (SessionNotFoundException)
         {
+            guard.CountWrongCode(HttpContext);
             return HomeController.RoomNotFound(this);
         }
     }
 
     /// <summary>A QR code for the room's link. It holds nothing beyond the code already in this address.</summary>
     [HttpGet("/r/{code}/qr.svg")]
-    [ResponseCache(Duration = 86400, Location = ResponseCacheLocation.Any)]
+    [ResponseCache(Duration = 86400, Location = ResponseCacheLocation.Client)]
     public IActionResult Qr(string code)
     {
         if (RoomCode.Clean(code) is not { } roomCode) return NotFound();
@@ -74,8 +79,12 @@ public sealed class RoomController(GameService game, IOptions<GameLimits> limits
 
     private async Task<IActionResult> JoinPageAsync(string roomCode, string? nickname, string? error, CancellationToken ct)
     {
+        if (!guard.CanTry(HttpContext)) return StatusCode(StatusCodes.Status429TooManyRequests);
         if (await game.FindInvitationAsync(roomCode, User.GetVisitorId(), ct) is not { } invitation)
+        {
+            guard.CountWrongCode(HttpContext);
             return HomeController.RoomNotFound(this);
+        }
 
         ViewData["Code"] = roomCode;
         ViewData["Nickname"] = nickname ?? invitation.PreviousName;

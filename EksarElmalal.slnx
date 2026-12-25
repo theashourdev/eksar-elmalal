@@ -9,5 +9,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/EksarElmalal.Domain.Tests/EksarElmalal.Domain.Tests.csproj" />
     <Project Path="tests/EksarElmalal.Integration.Tests/EksarElmalal.Integration.Tests.csproj" />
+    <Project Path="tests/EksarElmalal.LoadTest/EksarElmalal.LoadTest.csproj" />
   </Folder>
 </Solution>

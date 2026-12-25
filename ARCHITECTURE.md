@@ -3,7 +3,7 @@
 This is the agreed blueprint for the game described in the SRS (`وثيقة-متطلبات-نظام-اكسر-الملل-srs.md`).
 It records decisions and the reasons behind them. When a decision changes, change it here first.
 
-**Status:** steps 1 to 5 of 7 are done. Both modes can be played from start to finish, with the built-in questions or your own. See [Build order](#build-order).
+**Status:** steps 1 to 6 of 7 are done. Both modes can be played from start to finish, with the built-in questions or your own. See [Build order](#build-order).
 
 ## Running it
 
@@ -26,7 +26,7 @@ on its first start. Tests create their own throwaway database and drop it afterw
 | `EksarElmalal.Contracts` | DTOs, hub events, question pack format. A mobile client can reuse it. | Nothing |
 | `EksarElmalal.Application` | Use cases, question sources and pipeline, interfaces | Domain, Contracts |
 | `EksarElmalal.Infrastructure` | EF Core, seeding, cleanup job | Application |
-| `EksarElmalal.Web` | MVC views, `GameHub`, identity, rate limiting, headers | Infrastructure |
+| `EksarElmalal.Web` | MVC views, `GameHub`, identity, security | Infrastructure |
 
 Controllers and the hub only translate requests into calls to `GameService`. The room screen is one Razor page whose plain
 JavaScript modules (`wwwroot/js`, no build step) draw whatever state the server sends. Every command returns the full
@@ -61,7 +61,7 @@ meant to be shared, so that page only ever contains what players already saw at 
 | `Rounds` | The deck, with a copy of each question | Unique `(SessionId, RoundNo)` |
 | `Votes` | Target player or option index, never both | Unique `(RoundId, VoterPlayerId)` |
 | `SeenQuestions` | Avoids repeats across sessions | Key `(VisitorId, QuestionId)` |
-| `SessionSummaries` | Final results kept after votes are deleted | Key `SessionId` |
+| `SessionSummaries` | The final card, saved when the game ends. The results page reads only this. | Key `SessionId` |
 
 - **Rounds copy their question**, so editing or deleting a question cannot change a past round.
 - **The unique index on `Votes` is the last guard against double voting**, whatever the application code does.
@@ -99,6 +99,8 @@ flood. Votes still reach every phone in milliseconds (see [Performance](#perform
 
 - **Reconnecting:** every push is a complete snapshot with an increasing version, and the hub sends one on each connect. A client
   that missed something is correct again after the next message, and ignores anything older than what it has.
+- **Other clients** must send a SignalR ping every 5 seconds, as `live.js` does. The server drops a phone after 15 silent seconds, and
+  the .NET client's default ping is exactly that long.
 - **Secrecy:** the state says who has voted, never what they chose. It is the same for everyone in the room, host included.
 - **No stuck rounds:** a round is revealed when every connected player has voted, or when the host forces it.
 - **Connection status:** `RoomRegistry` tracks live connections in memory. A drop shorter than 8 seconds counts as connected. After a
@@ -192,22 +194,41 @@ elsewhere only as a trim. Each question type owns one of its colours, so players
 
 - SQL Server is the source of truth, and each command loads its room and saves it. Keeping active rooms in memory was planned but
   is not needed at the measured speed, and it would add a second copy of the truth to keep correct.
-- Measured on one laptop with a Debug build, LocalDB and no network delay, from sending a vote until every phone has it:
+- Measured on one 4-core laptop that also ran the database and the simulated phones, with a Release build and no network delay.
+  Everyone votes within 4 seconds of seeing a question. The time is from sending a vote until every phone in the room has it:
 
   | Load | Median | 95% within | Slowest |
   |---|---|---|---|
-  | 1 room, 10 phones | 15 ms | 28 ms | 30 ms |
-  | 30 rooms, 240 phones | 36 ms | 75 ms | 204 ms |
+  | 1 room, 10 phones | 12 ms | 30 ms | 30 ms |
+  | 30 rooms, 240 phones | 8 ms | 25 ms | 42 ms |
+  | 100 rooms, 800 phones | 15 ms | 102 ms | 364 ms |
 
-  Measure again on the real host, where the database is a network hop away
+  None of these runs had a failed request or a dropped connection. When the same 30 rooms all voted within 0.4 seconds, the
+  laptop was saturated and the median rose to 429 ms.
+- **Measure again on the real host**, where the database is a network hop away. Raise the per-address limits there for the test
+  (`RateLimits__AddressCreationsPerTenMinutes`, `RateLimits__AddressBurst` and `RateLimits__AddressRequestsPerSecond`), because
+  every simulated phone has the same address:
+
+  ```
+  dotnet run -c Release --project tests/EksarElmalal.LoadTest -- https://your-site 30 8
+  ```
+
 - Commands run one at a time per room, which removes races between voting and revealing.
 - The question bank is read once, when a game starts, so it is not cached. `HybridCache` fits here if that ever shows up in measurements.
 - The design assumes one server. Running several would also need a SignalR backplane and room affinity.
 
 ## Configuration
 
-The `Game` section of `appsettings.json` holds the limits: players, questions, icebreaker spacing, anonymity threshold, vote
-time, room code length and how many questions one person can keep. The app refuses to start if a value is out of range.
+Everything is in `appsettings.json`, and any value can be set with an environment variable such as `Game__MaxPlayers`. The app refuses
+to start if a value is out of range.
+
+| Section | Holds |
+|---|---|
+| `Game` | Limits on players, questions and room codes, the anonymity threshold, vote time |
+| `RateLimits` | How much one visitor and one address may do |
+| `Cleanup` | How long data is kept |
+| `Proxy` | Which reverse proxies to believe |
+| `Hotspot` | Playing on a local network without internet |
 
 ## Security
 
@@ -215,28 +236,32 @@ time, room code length and how many questions one person can keep. The app refus
 |---|---|
 | Impersonation | An encrypted, signed `HttpOnly` cookie holds only the visitor's public id. The server works out the player. |
 | Lost or leaked cookie keys | The keys are in the `DataProtectionKeys` table, so restarts and deployments do not end games. They are not encrypted there, so treat database access as access to every visitor. |
-| Finding other rooms | A one-phone room looks the same as one that does not exist. Anyone with the code of a multi-device room can see the host's nickname and ask to join, so step 6 limits guessing. |
+| Finding other rooms | A one-phone room looks the same as one that does not exist. Anyone with the code of a multi-device room can see the host's nickname and ask to join, so guessing is limited: 60 wrong codes in 10 minutes from one address, at about one in a million that a given guess finds one of 1,000 open rooms. Right codes never count. |
 | Staying after removal | A removed device is cut off from pushes at once, and cannot rejoin |
 | Acting for others | Each command checks that this visitor controls that player. Host commands also check the host seat. |
 | Database keys in URLs | See [Ids in URLs](#ids-in-urls) |
 | SQL injection | EF Core with parameters only |
-| XSS | User text is inserted as text, never as HTML, with a strict CSP |
+| XSS | User text is inserted as text, never as HTML. A strict CSP allows only our own files, with no inline script or style. |
 | CSRF | Anti-forgery tokens on forms and API calls. The hub only sends, and the `SameSite=Lax` cookie keeps other sites from opening it. |
-| Flooding | ASP.NET Core rate limiting for HTTP, including opening hub connections. The hub accepts no calls. |
+| Flooding | Rate limits per visitor and per address on every request except static files, a separate one for anything that creates data, and at most 10 live connections per visitor. The hub accepts no calls. |
+| Faked addresses | `X-Forwarded-For` is believed only from the proxies listed in `Proxy:Trusted` |
+| Oversized requests | 64 KB for any request, 4 KB for game commands and 4 MB for an import, refused before they are read |
+| Other sites and search engines | The site cannot be framed, room codes are not sent as referrers, and only the home page may be indexed |
 | Malicious imports | 2 MB, 500 questions per person, and length limits. Unknown fields or values reject the whole file. |
 | Misleading text | Invisible and direction-changing characters are removed from names and questions |
 | Reaching someone else's questions | Every query for own questions includes the owner from the cookie. A stranger's id behaves like a missing one. |
 
 ## Cleanup
 
-An hourly background job. All limits will be configurable.
+`DataCleanup` runs a minute after the start and then every hour. The `Cleanup` section sets the limits.
 
 | Data | Rule |
 |---|---|
 | Idle lobby | Closed after 2 hours |
-| Idle game | Closed after 6 hours |
-| Individual votes | Deleted 24 hours after the session ends, summary kept |
-| Session and summary | Deleted after 30 days |
+| Idle game | Closed after 6 hours, without a final card |
+| Individual votes | Deleted 24 hours after the game ends. The final card stays. |
+| Session, players, rounds and final card | Deleted after 30 days |
+| Visitors and their own questions | Deleted 200 days after their cookie was last renewed. The cookie lasts 180, so nobody could still reach them. |
 
 ## Hosting
 
@@ -247,17 +272,36 @@ An hourly background job. All limits will be configurable.
 | `ConnectionStrings:Game` | LocalDB | Set as the environment variable `ConnectionStrings__Game`. Never commit it. |
 | `Database:MigrateOnStartup` | `true` | `false`. Apply the script below during deployment. |
 | `Database:SeedOnStartup` | `true` | `true` |
+| `Proxy:Trusted` | Empty | The address or range of the reverse proxy, if there is one, for example `Proxy__Trusted__0=10.0.0.0/8` |
+| `AllowedHosts` | `*` | Your domain |
 
 ```
 dotnet ef migrations script --idempotent -p src/EksarElmalal.Infrastructure -s src/EksarElmalal.Web -o migrate.sql
 dotnet publish src/EksarElmalal.Web -c Release
 ```
 
+**Check the proxy setting after the first deployment.** Without it, every player behind a proxy shares one rate limit and QR codes can
+start with `http`. The log warns once if it sees a forwarded address it does not trust. IIS on its own needs no setting. On platforms that
+do not publish their proxy's address, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` instead, but only if the app cannot be reached
+except through the proxy.
+
 If the host does not offer the .NET 10 runtime, add `--self-contained -r win-x64` (or `linux-x64`) to the publish command.
 
-**Windows hotspot is a secondary, advanced option**, for playing without internet. It will be off by default, behind its own
-setting. It runs over plain HTTP, where `Secure` cookies do not work, so that setting is the only one allowed to relax
-cookie security. All scripts and fonts are self-hosted, so the game itself works offline.
+### Playing on a hotspot, without internet
+
+A secondary, advanced option. Turn on the laptop's hotspot, or put the laptop and the phones on the same Wi-Fi, and run:
+
+```
+dotnet run --project src/EksarElmalal.Web --launch-profile hotspot
+```
+
+The log shows the address to open. Windows may ask to allow the app through the firewall: accept for private networks. Opening
+`localhost` on the laptop goes to that same address, so the QR code works on the phones. If it picks the wrong network, set
+`Hotspot__Address`.
+
+- **It allows plain HTTP**, because there is no certificate for a local address. In return it refuses anyone outside the local
+  network. Never turn it on for a public site.
+- **Some conveniences need HTTPS**, so sharing by button and keeping the screen awake are missing. The code and QR still work.
 
 ### Switching .NET version
 
@@ -275,5 +319,5 @@ No project file names a version. To move to another one, for example .NET 11, ch
 - [x] **3. Pass & Play:** visitor cookie and the first playable screens
 - [x] **4. Multi-Device:** SignalR, reconnecting, host handover
 - [x] **5. Custom questions** and JSON import/export
-- [ ] **6. Hardening:** CSP, rate limits, load test, cleanup job, hotspot option
+- [x] **6. Hardening:** CSP, rate limits, load test, cleanup job, hotspot option
 - [ ] **7. AI question provider,** later

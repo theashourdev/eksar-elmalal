@@ -6,7 +6,9 @@ using EksarElmalal.Domain.Sessions;
 using EksarElmalal.Domain.Visitors;
 using EksarElmalal.Web.Identity;
 using EksarElmalal.Web.Models;
+using EksarElmalal.Web.Security;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
 namespace EksarElmalal.Web.Controllers;
@@ -28,6 +30,7 @@ public sealed class QuestionsController(GameService game, QuestionLibrary librar
     public IActionResult New() => View(new QuestionForm());
 
     [HttpPost("new")]
+    [EnableRateLimiting(RateLimits.Create)]
     [RequestSizeLimit(32 * 1024)]
     public async Task<IActionResult> New(QuestionForm form, CancellationToken ct)
     {
@@ -69,6 +72,7 @@ public sealed class QuestionsController(GameService game, QuestionLibrary librar
     }
 
     [HttpPost("import")]
+    [EnableRateLimiting(RateLimits.Create)]
     [RequestSizeLimit(MaxImportRequestBytes)]
     public async Task<IActionResult> Import(IFormFile? file, CancellationToken ct)
     {

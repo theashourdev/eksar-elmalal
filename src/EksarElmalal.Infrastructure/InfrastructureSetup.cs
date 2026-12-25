@@ -1,5 +1,6 @@
 using EksarElmalal.Application.Questions;
 using EksarElmalal.Application.Sessions;
+using EksarElmalal.Infrastructure.Cleanup;
 using EksarElmalal.Infrastructure.Persistence;
 using EksarElmalal.Infrastructure.Seeding;
 using Microsoft.EntityFrameworkCore;
@@ -50,6 +51,10 @@ public static class InfrastructureSetup
         services.AddScoped<IQuestionSourceProvider, HostQuestions>();
         services.AddScoped<IQuestionSourceProvider, RoomQuestions>();
 
+        services.AddScoped<DataCleanup>();
+        services.AddOptions<CleanupOptions>().BindConfiguration(CleanupOptions.Section)
+            .Validate(o => o.AreValid(), $"The {CleanupOptions.Section} configuration section has values out of range.")
+            .ValidateOnStart();
         services.AddSingleton<SessionGate>();
         services.AddSingleton<RoomRegistry>();
         services.AddHealthChecks().AddDbContextCheck<GameDbContext>();
