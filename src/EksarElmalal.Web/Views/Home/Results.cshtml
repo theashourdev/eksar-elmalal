@@ -1,0 +1,52 @@
+@using EksarElmalal.Domain.Sessions
+@model Scoreboard
+@{
+    ViewData["Title"] = "نتيجة اللعبة | اكسر الملل";
+    ViewData["Tone"] = "red";
+    static (string Name, string Reason) Describe(Title title) => title switch
+    {
+        Title.StarOfTheNight => ("نجم السهرة", "أكتر اسم اختارتوه"),
+        Title.UnderTheRadar => ("تحت الرادار", "أقل اسم اختارتوه"),
+        Title.KnowsEveryone => ("فاهم الكل", "أكتر تخمينات صح"),
+        Title.OpenBook => ("كتاب مفتوح", "أسهل حد يتخمّن"),
+        _ => ("صندوق أسرار", "أصعب حد يتخمّن"),
+    };
+}
+<div class="trim"></div>
+<main class="screen">
+    <div class="screen-body">
+        <h1>ألقاب السهرة</h1>
+        @if (Model.Titles.Count == 0)
+        {
+            <p class="lead">تعادل كامل! محدش خطف لقب المرة دي.</p>
+        }
+        <ul class="titles">
+            @foreach (var award in Model.Titles)
+            {
+                var (name, reason) = Describe(award.Title);
+                <li>
+                    <p class="title-winner"><bdi>@string.Join(" و", award.Winners.Select(p => p.Nickname))</bdi></p>
+                    <p><strong>@name</strong> @reason</p>
+                </li>
+            }
+        </ul>
+        @if (Model.Scores.Any(s => s.Points > 0))
+        {
+            <h2>التخمينات الصح</h2>
+            <ol class="scores">
+                @foreach (var score in Model.Scores)
+                {
+                    <li><bdi>@score.Player.Nickname</bdi><span>@score.Points</span></li>
+                }
+            </ol>
+        }
+    </div>
+    <div class="dock">
+        <a class="button" href="/new">لعبة جديدة</a>
+        <button class="button button-quiet" id="share" type="button" hidden>شارك النتيجة</button>
+        <p class="hint" id="share-status" role="status"></p>
+    </div>
+</main>
+@section Scripts {
+    <script type="module" src="~/js/results.js"></script>
+}

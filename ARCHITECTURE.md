@@ -3,7 +3,7 @@
 This is the agreed blueprint for the game described in the SRS (`وثيقة-متطلبات-نظام-اكسر-الملل-srs.md`).
 It records decisions and the reasons behind them. When a decision changes, change it here first.
 
-**Status:** steps 1 and 2 of 7 are done. See [Build order](#build-order).
+**Status:** steps 1 to 3 of 7 are done. Pass & Play can be played from start to finish. See [Build order](#build-order).
 
 ## Running it
 
@@ -28,8 +28,9 @@ on its first start. Tests create their own throwaway database and drop it afterw
 | `EksarElmalal.Infrastructure` | EF Core, caching, question providers, seeding, cleanup job | Application |
 | `EksarElmalal.Web` | MVC views, `GameHub`, identity, rate limiting, headers | Infrastructure |
 
-Controllers and the hub only translate requests. The room screen will be one Razor page whose plain JavaScript
-modules draw whatever state the server sends.
+Controllers and the hub only translate requests into calls to `GameService`. The room screen is one Razor page whose plain
+JavaScript modules (`wwwroot/js`, no build step) draw whatever state the server sends. Every command returns the full
+`SessionState`, so the client never works out game rules for itself.
 
 ## Ids in URLs
 
@@ -46,7 +47,7 @@ Database keys never leave the server. Anything a client can see uses one of thes
 - **Not a permission.** An unguessable id does not replace access checks. Every command still checks who is asking.
 - **Enforced.** There is no `{id}` catch-all route, and a test fails if a contract exposes a non-string id.
 
-Planned URLs: `/r/{roomCode}` to join and play, and `/results/{publicId}` for the final card. The results link is
+URLs: `/new` to set up a game, `/r/{roomCode}` to play, and `/results/{publicId}` for the final card. The results link is
 meant to be shared, so that page only ever contains what players already saw at reveal.
 
 ## Database
@@ -100,7 +101,10 @@ so callers must run one command at a time per session.
 - **Host handover:** if the host is gone for 60 seconds, the next player becomes host. If the host leaves, it happens at once.
 - **Leaving:** a player who leaves can return to the same seat from the same device. A kicked player cannot. If fewer than
   2 active players are left in a running game, it finishes with the results so far.
-- **Pass & Play:** a privacy curtain sits between turns, and a refresh always returns to the curtain.
+- **Pass & Play:** a privacy curtain sits between turns and opens only when pressed and held. A refresh, or switching to another
+  app, always returns to the curtain with nothing selected. The group reveals together with a button, so the last voter does
+  not see the result alone. It uses plain HTTP (`/api/rooms/{code}`), and the hub will call the same `GameService`.
+- **Repeated taps:** commands name the round they are for, so a late or double tap cannot affect the next round.
 
 ## Game rules
 
@@ -148,11 +152,29 @@ Providers (Bank | Custom | JSON | AI later)
 - **Custom questions** are visible only to their creator and the session they are used in. They never enter the bank.
 - **AI, later:** it will run while players wait in the lobby and fall back to the bank if it is slow or fails.
 
+## Design
+
+The look comes from خيامية, the appliqué cloth of Egyptian street tents. The cloth is the privacy curtain, and it appears
+elsewhere only as a trim. Each question type owns one of its colours, so players can tell what they are playing at a glance.
+
+| Type | Colour |
+|---|---|
+| مين فيكم؟ | Blue |
+| مين يعرف التاني أكتر؟ | Red |
+| مواقف واختيارات | Green |
+| أه ولا لأ | Saffron |
+| كسر رتم | White with the tent trim |
+
+- **Fonts:** Rakkas for the logo, names and winners. Alexandria for everything people read. Both are open source and self-hosted.
+- **Player text** always goes through `h()` in `dom.js`, which creates text nodes. Never use `innerHTML`.
+- **Styles** live in one file, `site.css`, and there are no inline scripts or style attributes, which keeps the strict CSP possible.
+
 ## Performance
 
-- SQL Server is the source of truth, and active rooms are also held in memory. A vote costs one `INSERT` and one small broadcast.
+- SQL Server is the source of truth. Today each command loads its room and saves it. Step 4 keeps active rooms in memory, so a
+  vote will cost one `INSERT` and one small broadcast.
 - Commands run one at a time per room, which removes races between voting and revealing.
-- The question bank is cached with `HybridCache`, which can add Redis later.
+- The question bank is read once, when a game starts, so it is not cached. `HybridCache` fits here if that ever shows up in measurements.
 - The design assumes one server. Running several would also need a SignalR backplane and room affinity.
 
 ## Configuration
@@ -165,6 +187,8 @@ time and room code length. The app refuses to start if a value is out of range.
 | Threat | Defence |
 |---|---|
 | Impersonation | An encrypted, signed `HttpOnly` cookie holds only the visitor's public id. The server works out the player. |
+| Lost or leaked cookie keys | The keys are in the `DataProtectionKeys` table, so restarts and deployments do not end games. They are not encrypted there, so treat database access as access to every visitor. |
+| Finding other rooms | A room you are not in and a room that does not exist give the same answer |
 | Acting for others | Each command checks that this visitor controls that player. Host commands also check the host seat. |
 | Database keys in URLs | See [Ids in URLs](#ids-in-urls) |
 | SQL injection | EF Core with parameters only |
@@ -218,7 +242,7 @@ No project file names a version. To move to another one, for example .NET 11, ch
 
 - [x] **1. Foundation:** solution, database, public ids, seeded question bank
 - [x] **2. Game engine:** state machine, deck composer, scoring, all tested without a UI
-- [ ] **3. Pass & Play:** visitor cookie and the first playable screens
+- [x] **3. Pass & Play:** visitor cookie and the first playable screens
 - [ ] **4. Multi-Device:** SignalR, reconnecting, host handover
 - [ ] **5. Custom questions** and JSON import/export
 - [ ] **6. Hardening:** CSP, rate limits, load test, cleanup job, hotspot option

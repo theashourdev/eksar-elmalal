@@ -1,3 +1,4 @@
+using EksarElmalal.Application.Sessions;
 using EksarElmalal.Infrastructure.Persistence;
 using EksarElmalal.Infrastructure.Seeding;
 using Microsoft.EntityFrameworkCore;
@@ -37,6 +38,9 @@ public static class InfrastructureSetup
                 .EnableRetryOnFailure());
         });
         services.AddScoped<QuestionBankSeeder>();
+        services.AddScoped<IGameStore, GameStore>();
+        services.AddScoped<GameService>();
+        services.AddSingleton<SessionGate>();
         services.AddHealthChecks().AddDbContextCheck<GameDbContext>();
         return services;
     }

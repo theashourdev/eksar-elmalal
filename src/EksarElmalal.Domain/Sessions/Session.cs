@@ -189,6 +189,8 @@ public sealed class Session
             ? [.. PlayersInRound(round).Where(p => !round.HasVoted(p)).OrderBy(p => p != round.Subject).ThenBy(p => p.Seat)]
             : [];
 
+    public IReadOnlyList<Player> GetPlayersInCurrentRound() => CurrentRound is { } round ? [.. PlayersInRound(round)] : [];
+
     /// <summary>Reveals if time is up or every connected player has voted. Safe to call at any moment.</summary>
     public bool TryAutoReveal(Func<Player, bool> isConnected, DateTimeOffset now)
     {

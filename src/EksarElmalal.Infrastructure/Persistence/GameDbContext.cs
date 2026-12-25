@@ -2,12 +2,14 @@ using EksarElmalal.Domain.Common;
 using EksarElmalal.Domain.Questions;
 using EksarElmalal.Domain.Sessions;
 using EksarElmalal.Domain.Visitors;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace EksarElmalal.Infrastructure.Persistence;
 
-public sealed class GameDbContext(DbContextOptions<GameDbContext> options) : DbContext(options)
+public sealed class GameDbContext(DbContextOptions<GameDbContext> options)
+    : DbContext(options), IDataProtectionKeyContext
 {
     public DbSet<Visitor> Visitors => Set<Visitor>();
     public DbSet<Question> Questions => Set<Question>();
@@ -17,6 +19,7 @@ public sealed class GameDbContext(DbContextOptions<GameDbContext> options) : DbC
     public DbSet<Round> Rounds => Set<Round>();
     public DbSet<Vote> Votes => Set<Vote>();
     public DbSet<SessionSummary> SessionSummaries => Set<SessionSummary>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder builder)
     {

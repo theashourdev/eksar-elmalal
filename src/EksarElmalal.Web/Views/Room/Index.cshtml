@@ -1,0 +1,14 @@
+@using Microsoft.AspNetCore.Antiforgery
+@inject IAntiforgery Antiforgery
+@model EksarElmalal.Contracts.Sessions.SessionState
+@{
+    ViewData["Title"] = "اكسر الملل";
+}
+<div id="room" data-code="@Model.RoomCode" data-csrf="@Antiforgery.GetAndStoreTokens(Context).RequestToken">
+    <noscript><p class="notice">شغّل JavaScript في المتصفح عشان تلعب.</p></noscript>
+</div>
+<dialog id="menu" class="menu" aria-label="القايمة"></dialog>
+<script type="application/json" id="initial-state">@Json.Serialize(Model)</script>
+@section Scripts {
+    <script type="module" src="~/js/room.js"></script>
+}

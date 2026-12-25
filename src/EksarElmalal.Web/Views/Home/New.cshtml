@@ -1,0 +1,86 @@
+@using EksarElmalal.Domain.Questions
+@using EksarElmalal.Domain.Sessions
+@using Microsoft.Extensions.Options
+@inject IOptions<GameLimits> Limits
+@model EksarElmalal.Web.Models.NewGameForm
+@{
+    ViewData["Title"] = "لعبة جديدة | اكسر الملل";
+    var error = ViewData["Error"] as string;
+    (SessionPreset Value, string Label)[] presets =
+    [
+        (SessionPreset.Friends, "صحاب"), (SessionPreset.Family, "عيلة"), (SessionPreset.Engaged, "مخطوبين"),
+        (SessionPreset.Mix, "مكس"), (SessionPreset.Custom, "مخصص"),
+    ];
+    (Vibes Value, string Label)[] vibes = [(Vibes.Friends, "صحاب"), (Vibes.Family, "عيلة"), (Vibes.Engaged, "مخطوبين")];
+    (Boldness Value, string Label)[] levels = [(Boldness.Light, "خفيف"), (Boldness.Bold, "جريء"), (Boldness.VeryBold, "جريء أوي")];
+    var counts = new[] { 5, 10, 15, 20, 30 }.Where(n => n >= Limits.Value.MinQuestions && n <= Limits.Value.MaxQuestions);
+}
+<main class="screen">
+    <form class="screen-form" method="post" action="/new" id="new-game" autocomplete="off">
+        @Html.AntiForgeryToken()
+        <div class="screen-body">
+            <h1>لعبة جديدة</h1>
+            @if (error is not null)
+            {
+                <p class="notice notice-error" role="alert">@error</p>
+            }
+
+            <div class="field">
+                <label for="nickname">اسمك إيه؟</label>
+                <input class="input" id="nickname" name="Nickname" value="@Model.Nickname" maxlength="@Nickname.MaxLength" required />
+            </div>
+
+            <fieldset class="field">
+                <legend>القعدة مع مين؟</legend>
+                <div class="chips">
+                    @foreach (var (value, label) in presets)
+                    {
+                        <label class="chip"><input type="radio" name="Preset" value="@value" checked="@(Model.Preset == value)" /><span>@label</span></label>
+                    }
+                </div>
+                <div class="custom-vibes">
+                    <p id="custom-label">اخلطوا أسئلة من:</p>
+                    <div class="chips" role="group" aria-labelledby="custom-label">
+                        @foreach (var (value, label) in vibes)
+                        {
+                            <label class="chip"><input type="checkbox" name="CustomVibes" value="@value" checked="@Model.CustomVibes.Contains(value)" /><span>@label</span></label>
+                        }
+                    </div>
+                </div>
+            </fieldset>
+
+            <fieldset class="field">
+                <legend>الجرأة لحد فين؟</legend>
+                <div class="chips">
+                    @foreach (var (value, label) in levels)
+                    {
+                        <label class="chip"><input type="radio" name="Boldness" value="@value" checked="@(Model.Boldness == value)" /><span>@label</span></label>
+                    }
+                </div>
+                <p class="hint" id="family-hint" hidden>«جريء أوي» مش متاح والعيلة بتلعب.</p>
+            </fieldset>
+
+            <fieldset class="field">
+                <legend>كام سؤال؟</legend>
+                <div class="chips">
+                    @foreach (var n in counts)
+                    {
+                        <label class="chip"><input type="radio" name="QuestionCount" value="@n" checked="@(Model.QuestionCount == n)" /><span>@n</span></label>
+                    }
+                </div>
+            </fieldset>
+
+            <label class="switch">
+                <input type="checkbox" name="RevealScenarioVoters" value="true" checked="@Model.RevealScenarioVoters" />
+                <span>
+                    اعرضوا مين اختار إيه في «مواقف واختيارات»
+                    <small>لو مقفولة، هتظهر الأرقام بس.</small>
+                </span>
+            </label>
+        </div>
+        <div class="dock"><button class="button">ضيف اللاعيبة</button></div>
+    </form>
+</main>
+@section Scripts {
+    <script type="module" src="~/js/new-game.js"></script>
+}

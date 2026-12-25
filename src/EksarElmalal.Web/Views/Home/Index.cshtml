@@ -1,5 +1,24 @@
 @{
     ViewData["Title"] = "اكسر الملل";
+    ViewData["Tone"] = "red";
+    var openRoom = ViewData["OpenRoom"] as string;
 }
-<h1>اكسر الملل</h1>
-<p>اللعبة لسه بتتجهز… استنونا قريب.</p>
+<div class="trim"></div>
+<main class="screen">
+    <div class="screen-body screen-body-end">
+        @* Ruq'ah lettering draws س as a plain stroke. The kashidas lengthen it so the word cannot be read as اكر. *@
+        <h1 class="wordmark" aria-label="اكسر الملل">اكســر الملل</h1>
+        <p class="lead">أسئلة تضحّك وتكشف، وموبايل واحد يلف عليكم.</p>
+    </div>
+    <div class="dock">
+        @if (openRoom is not null)
+        {
+            <a class="button" href="/r/@openRoom">كمّل اللعبة</a>
+            <a class="button button-quiet" href="/new">ابدأ لعبة جديدة</a>
+        }
+        else
+        {
+            <a class="button" href="/new">ابدأ لعبة</a>
+        }
+    </div>
+</main>
