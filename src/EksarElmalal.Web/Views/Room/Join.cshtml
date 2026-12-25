@@ -1,0 +1,26 @@
+@model EksarElmalal.Application.Sessions.RoomInvitation
+@{
+    ViewData["Title"] = "ادخل الأوضة | اكسر الملل";
+    ViewData["Tone"] = "blue";
+    var error = ViewData["Error"] as string;
+}
+<main class="screen">
+    <form class="screen-form" method="post" action="/r/@ViewData["Code"]/join" autocomplete="off">
+        @Html.AntiForgeryToken()
+        <div class="screen-body">
+            <div class="asking">
+                <p>العزومة من عند</p>
+                <h1 class="winner"><bdi>@Model.HostName</bdi></h1>
+            </div>
+            @if (error is not null)
+            {
+                <p class="notice notice-error" role="alert">@error</p>
+            }
+            <div class="field">
+                <label for="nickname">اسمك إيه؟</label>
+                <input class="input" id="nickname" name="nickname" value="@ViewData["Nickname"]" maxlength="@EksarElmalal.Domain.Sessions.Nickname.MaxLength" required />
+            </div>
+        </div>
+        <div class="dock"><button class="button">ادخل الأوضة</button></div>
+    </form>
+</main>

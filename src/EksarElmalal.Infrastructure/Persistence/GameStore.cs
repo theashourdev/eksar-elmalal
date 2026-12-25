@@ -32,7 +32,12 @@ internal sealed class GameStore(GameDbContext db) : IGameStore
             .OrderByDescending(s => s.Id).FirstOrDefaultAsync(ct);
 
     public Task<Session?> FindSessionAsync(PublicId id, CancellationToken ct) =>
-        FullSessions.AsNoTrackingWithIdentityResolution().OrderBy(s => s.Id).FirstOrDefaultAsync(s => s.PublicId == id, ct);
+        FullSessions.OrderBy(s => s.Id).FirstOrDefaultAsync(s => s.PublicId == id, ct);
+
+    public Task<Session?> FindOpenSessionAsync(string roomCode, CancellationToken ct) =>
+        FullSessions.Where(s => s.RoomCode == roomCode
+                && (s.Status == SessionStatus.Lobby || s.Status == SessionStatus.InProgress))
+            .OrderBy(s => s.Id).FirstOrDefaultAsync(ct);
 
     public Task<string?> FindOpenRoomAsync(long visitorId, CancellationToken ct) =>
         db.Sessions

@@ -23,33 +23,37 @@ public sealed class RoomApiController(GameService game) : ControllerBase
     private PublicId Visitor => User.GetVisitorId() ?? throw new SessionNotFoundException();
 
     [HttpGet]
-    public Task<SessionState> Get(string code, CancellationToken ct) => game.GetStateAsync(Clean(code), Visitor, ct);
+    public Task<RoomView> Get(string code, CancellationToken ct) => game.GetViewAsync(Clean(code), Visitor, ct);
 
     [HttpPost("players")]
-    public Task<SessionState> AddPlayer(string code, AddPlayerRequest request, CancellationToken ct) =>
+    public Task<RoomView> AddPlayer(string code, AddPlayerRequest request, CancellationToken ct) =>
         game.AddPlayerAsync(Clean(code), Visitor, request.Nickname, ct);
 
     [HttpPost("players/{playerId}/remove")]
-    public Task<SessionState> RemovePlayer(string code, string playerId, CancellationToken ct) =>
+    public Task<RoomView> RemovePlayer(string code, string playerId, CancellationToken ct) =>
         game.RemovePlayerAsync(Clean(code), Visitor, playerId, ct);
 
     [HttpPost("start")]
-    public Task<SessionState> Start(string code, CancellationToken ct) => game.StartAsync(Clean(code), Visitor, ct);
+    public Task<RoomView> Start(string code, CancellationToken ct) => game.StartAsync(Clean(code), Visitor, ct);
 
     [HttpPost("votes")]
-    public Task<SessionState> Vote(string code, VoteRequest request, CancellationToken ct) =>
+    public Task<RoomView> Vote(string code, VoteRequest request, CancellationToken ct) =>
         game.VoteAsync(Clean(code), Visitor, request, ct);
 
     [HttpPost("reveal")]
-    public Task<SessionState> Reveal(string code, RoundRequest request, CancellationToken ct) =>
+    public Task<RoomView> Reveal(string code, RoundRequest request, CancellationToken ct) =>
         game.RevealAsync(Clean(code), Visitor, request.RoundNo, ct);
 
     [HttpPost("next")]
-    public Task<SessionState> Next(string code, RoundRequest request, CancellationToken ct) =>
+    public Task<RoomView> Next(string code, RoundRequest request, CancellationToken ct) =>
         game.NextRoundAsync(Clean(code), Visitor, request.RoundNo, ct);
 
+    [HttpPost("settings")]
+    public Task<RoomView> ChangeSettings(string code, SettingsRequest request, CancellationToken ct) =>
+        game.ChangeSettingsAsync(Clean(code), Visitor, request, ct);
+
     [HttpPost("end")]
-    public Task<SessionState> End(string code, CancellationToken ct) => game.EndAsync(Clean(code), Visitor, ct);
+    public Task<RoomView> End(string code, CancellationToken ct) => game.EndAsync(Clean(code), Visitor, ct);
 
     private static string Clean(string code) => RoomCode.Clean(code) ?? throw new SessionNotFoundException();
 }

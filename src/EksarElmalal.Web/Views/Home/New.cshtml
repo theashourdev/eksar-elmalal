@@ -31,6 +31,14 @@
             </div>
 
             <fieldset class="field">
+                <legend>هتلعبوا إزاي؟</legend>
+                <div class="chips">
+                    <label class="chip"><input type="radio" name="Mode" value="MultiDevice" checked="@(Model.Mode == PlayMode.MultiDevice)" /><span>كل واحد بموبايله</span></label>
+                    <label class="chip"><input type="radio" name="Mode" value="PassAndPlay" checked="@(Model.Mode == PlayMode.PassAndPlay)" /><span>موبايل واحد يلف</span></label>
+                </div>
+            </fieldset>
+
+            <fieldset class="field">
                 <legend>القعدة مع مين؟</legend>
                 <div class="chips">
                     @foreach (var (value, label) in presets)
@@ -70,6 +78,14 @@
                 </div>
             </fieldset>
 
+            <label class="switch timer-option">
+                <input type="checkbox" name="UseTimer" value="true" checked="@Model.UseTimer" />
+                <span>
+                    عدّاد وقت
+                    <small>@Limits.Value.VoteSeconds ثانية لكل سؤال.</small>
+                </span>
+            </label>
+
             <label class="switch">
                 <input type="checkbox" name="RevealScenarioVoters" value="true" checked="@Model.RevealScenarioVoters" />
                 <span>
@@ -78,7 +94,7 @@
                 </span>
             </label>
         </div>
-        <div class="dock"><button class="button">ضيف اللاعيبة</button></div>
+        <div class="dock"><button class="button">افتح الأوضة</button></div>
     </form>
 </main>
 @section Scripts {

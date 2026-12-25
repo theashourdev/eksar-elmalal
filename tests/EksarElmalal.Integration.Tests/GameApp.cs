@@ -25,6 +25,11 @@ public sealed class GameApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Game", _connectionString);
         builder.UseSetting("Database:MigrateOnStartup", "true");
+
+        // Short enough to wait for in a test.
+        builder.UseSetting("Game:DisconnectGraceSeconds", "1");
+        builder.UseSetting("Game:HostHandoverSeconds", "3");
+        builder.UseSetting("Game:VoteSeconds", "5");
     }
 
     public async Task WithDb(Func<GameDbContext, Task> action)

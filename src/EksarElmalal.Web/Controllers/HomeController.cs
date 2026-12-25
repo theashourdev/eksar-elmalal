@@ -17,6 +17,17 @@ public sealed class HomeController(GameService game, IOptions<GameLimits> limits
         return View();
     }
 
+    /// <summary>Takes a code typed on the home page to its room.</summary>
+    [HttpGet("/join")]
+    public IActionResult Join(string? code)
+    {
+        if (RoomCode.Clean(code) is { } roomCode) return RedirectToAction("Index", "Room", new { code = roomCode });
+
+        Response.StatusCode = StatusCodes.Status400BadRequest;
+        ViewData["Error"] = $"الكود {limits.Value.RoomCodeLength} حروف وأرقام. راجعه وجرّب تاني.";
+        return View("Index");
+    }
+
     [HttpGet("/new")]
     public IActionResult New() => View(new NewGameForm());
 

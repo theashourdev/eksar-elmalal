@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="QRCoder" />
     <ProjectReference Include="../EksarElmalal.Infrastructure/EksarElmalal.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

@@ -1,15 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.RegularExpressions;
 using EksarElmalal.Contracts.Sessions;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 
 namespace EksarElmalal.Integration.Tests;
 
 /// <summary>Plays over HTTP the way a browser does, with its cookies and anti-forgery tokens.</summary>
 [Collection(GameAppCollection.Name)]
-public partial class PassAndPlayTests(GameApp app)
+public class PassAndPlayTests(GameApp app)
 {
     [Fact]
     public async Task A_game_runs_from_the_form_to_a_shareable_result()
@@ -49,7 +47,7 @@ public partial class PassAndPlayTests(GameApp app)
         Assert.Contains("\"result\":null", json);
 
         var again = await phone.TryPost("/votes", Phone.Ballot(reloaded.Round, voter));
-        Assert.Equal((HttpStatusCode.Conflict, "alreadyVoted"), await Error(again));
+        Assert.Equal((HttpStatusCode.Conflict, "alreadyVoted"), await Phone.Error(again));
     }
 
     [Fact]
@@ -63,7 +61,7 @@ public partial class PassAndPlayTests(GameApp app)
         Assert.Equal(HttpStatusCode.NotFound, (await intruder.Client.GetAsync($"/r/{phone.Code}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await intruder.Client.GetAsync(phone.Url(""))).StatusCode);
         Assert.Equal((HttpStatusCode.NotFound, "notFound"),
-            await Error(await intruder.TryPost("/votes", Phone.Ballot(state.Round!, state.Round!.PendingVoterIds[0]))));
+            await Phone.Error(await intruder.TryPost("/votes", Phone.Ballot(state.Round!, state.Round!.PendingVoterIds[0]))));
         Assert.Equal(HttpStatusCode.Unauthorized, (await Phone.NewClient(app).GetAsync(phone.Url(""))).StatusCode);
     }
 
@@ -146,97 +144,5 @@ public partial class PassAndPlayTests(GameApp app)
             Assert.Equal(10, questions.Count);
             Assert.Equal(10, questions.Distinct().Count());
         });
-    }
-
-    private static async Task<(HttpStatusCode, string)> Error(HttpResponseMessage response) =>
-        (response.StatusCode, (await response.Content.ReadFromJsonAsync<ApiError>())!.Code);
-
-    private sealed partial class Phone(HttpClient client)
-    {
-        private string _token = "";
-
-        public HttpClient Client => client;
-        public string Code { get; set; } = "";
-        public List<string> Codes { get; } = [];
-
-        // HTTPS, because the visitor cookie is only sent over secure connections outside development.
-        public static HttpClient NewClient(GameApp app) => app.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://localhost"),
-            AllowAutoRedirect = false,
-        });
-
-        public static async Task<Phone> StartGame(GameApp app, params string[] names)
-        {
-            var phone = new Phone(NewClient(app));
-            await phone.OpenRoom(names);
-            return phone;
-        }
-
-        public async Task OpenRoom(params string[] names)
-        {
-            var created = await SubmitForm(client, names[0], "Friends", "VeryBold");
-            Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
-            var location = created.Headers.Location!.OriginalString;
-            Code = location.Split('/')[^1];
-            Codes.Add(Code);
-            _token = WebUtility.HtmlDecode(RoomToken().Match(await client.GetStringAsync(location)).Groups[1].Value);
-            foreach (var name in names.Skip(1)) await Post("/players", new AddPlayerRequest(name));
-        }
-
-        public static async Task<HttpResponseMessage> SubmitForm(HttpClient client, string nickname, string preset, string boldness)
-        {
-            var token = FormToken().Match(await client.GetStringAsync("/new")).Groups[1].Value;
-            return await client.PostAsync("/new", new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["__RequestVerificationToken"] = token, ["Nickname"] = nickname, ["Preset"] = preset,
-                ["Boldness"] = boldness, ["QuestionCount"] = "5",
-            }));
-        }
-
-        public string Url(string path) => $"/api/rooms/{Code}{path}";
-
-        public async Task<SessionState> Get() => (await client.GetFromJsonAsync<SessionState>(Url("")))!;
-
-        public Task<HttpResponseMessage> TryPost(string path, object? body = null)
-        {
-            var request = new HttpRequestMessage(HttpMethod.Post, Url(path)) { Content = JsonContent.Create(body ?? new { }) };
-            request.Headers.Add("X-CSRF-Token", _token);
-            return client.SendAsync(request);
-        }
-
-        public async Task<SessionState> Post(string path, object? body = null)
-        {
-            var response = await TryPost(path, body);
-            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
-            return (await response.Content.ReadFromJsonAsync<SessionState>())!;
-        }
-
-        public Task<SessionState> Vote(RoundState round, string voterId) => Post("/votes", Ballot(round, voterId));
-
-        public static VoteRequest Ballot(RoundState round, string voterId) => round.Type == "whoAmongYou"
-            ? new VoteRequest(round.No, voterId, round.CandidateIds[0], null)
-            : new VoteRequest(round.No, voterId, null, 0);
-
-        /// <summary>Starts, and moves past a كسر رتم card if the deck opens with one.</summary>
-        public async Task<SessionState> StartUntilVoting()
-        {
-            var state = await Post("/start");
-            while (state.Round!.IsRevealed) state = await Post("/next", new RoundRequest(state.Round.No));
-            return state;
-        }
-
-        public async Task PlayToEnd()
-        {
-            var state = await Get();
-            while (state.Phase == "playing")
-                state = await Post(state.Round!.IsRevealed ? "/next" : "/reveal", new RoundRequest(state.Round.No));
-        }
-
-        [GeneratedRegex("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"")]
-        private static partial Regex FormToken();
-
-        [GeneratedRegex("data-csrf=\"([^\"]+)\"")]
-        private static partial Regex RoomToken();
     }
 }

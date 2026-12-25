@@ -6,8 +6,11 @@ namespace EksarElmalal.Application.Sessions;
 
 internal static class SessionStateMapper
 {
-    public static SessionState ToState(this Session session, GameLimits limits) => new(
+    public static SessionState ToState(
+        this Session session, GameLimits limits, long version, Func<Player, bool> isConnected, DateTimeOffset now) => new(
+        version,
         session.RoomCode,
+        Name(session.Mode),
         session.Status switch
         {
             SessionStatus.Lobby => "lobby",
@@ -17,13 +20,14 @@ internal static class SessionStateMapper
         },
         limits.MinPlayers,
         limits.MaxPlayers,
+        session.RevealScenarioVoters,
         [.. session.Players.OrderBy(p => p.Seat).Select(p =>
-            new PlayerState(p.PublicId.Value, p.Nickname, p.Seat == session.HostSeat, p.IsActive))],
+            new PlayerState(p.PublicId.Value, p.Nickname, p.Seat == session.HostSeat, p.IsActive, isConnected(p)))],
         session.Rounds.Count,
-        session.Status == SessionStatus.InProgress ? ToState(session, session.CurrentRound!, limits) : null,
+        session.Status == SessionStatus.InProgress ? ToState(session, session.CurrentRound!, limits, now) : null,
         session.Status == SessionStatus.Finished ? session.PublicId.Value : null);
 
-    private static RoundState ToState(Session session, Round round, GameLimits limits) => new(
+    private static RoundState ToState(Session session, Round round, GameLimits limits, DateTimeOffset now) => new(
         round.RoundNo,
         Name(round.Type),
         round.DisplayText,
@@ -34,6 +38,7 @@ internal static class SessionStateMapper
         Ids(session.GetPlayersInCurrentRound()),
         Ids(session.GetPendingVoters()),
         round.VoteCount,
+        round is { Status: RoundStatus.Voting, VotingEndsAt: { } end } ? (int)Math.Max(0, (end - now).TotalMilliseconds) : null,
         round.Status == RoundStatus.Revealed ? ToState(round.GetResult(limits)) : null);
 
     private static RoundResultState ToState(RoundResult result) => new(

@@ -11,10 +11,13 @@ public interface IGameStore
     Task<Visitor?> FindVisitorAsync(PublicId id, CancellationToken ct);
     Task<Visitor> AddVisitorAsync(DateTimeOffset now, CancellationToken ct);
 
-    /// <summary>The newest session with this code that the visitor takes part in, whether or not it is over.</summary>
+    /// <summary>The newest session with this code that the visitor ever joined, whether or not it is over.</summary>
     Task<Session?> FindSessionAsync(string roomCode, long visitorId, CancellationToken ct);
 
     Task<Session?> FindSessionAsync(PublicId id, CancellationToken ct);
+
+    /// <summary>The unfinished session with this code, whoever is in it.</summary>
+    Task<Session?> FindOpenSessionAsync(string roomCode, CancellationToken ct);
 
     /// <summary>The room code of the visitor's most recent unfinished session.</summary>
     Task<string?> FindOpenRoomAsync(long visitorId, CancellationToken ct);

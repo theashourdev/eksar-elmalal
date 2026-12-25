@@ -2,13 +2,14 @@
     ViewData["Title"] = "اكسر الملل";
     ViewData["Tone"] = "red";
     var openRoom = ViewData["OpenRoom"] as string;
+    var error = ViewData["Error"] as string;
 }
 <div class="trim"></div>
 <main class="screen">
     <div class="screen-body screen-body-end">
         @* Ruq'ah lettering draws س as a plain stroke. The kashidas lengthen it so the word cannot be read as اكر. *@
         <h1 class="wordmark" aria-label="اكسر الملل">اكســر الملل</h1>
-        <p class="lead">أسئلة تضحّك وتكشف، وموبايل واحد يلف عليكم.</p>
+        <p class="lead">أسئلة تضحّك وتكشف. العبوا على موبايل واحد، أو كل واحد بموبايله.</p>
     </div>
     <div class="dock">
         @if (openRoom is not null)
@@ -19,6 +20,16 @@
         else
         {
             <a class="button" href="/new">ابدأ لعبة</a>
+        }
+        <form class="inline-form" action="/join" autocomplete="off">
+            <label for="code">معاك كود أوضة؟</label>
+            <input class="input code-input" id="code" name="code" dir="ltr" autocapitalize="characters" spellcheck="false" maxlength="15" required
+                   aria-describedby="@(error is null ? null : "code-error")" />
+            <button class="button button-quiet">ادخل</button>
+        </form>
+        @if (error is not null)
+        {
+            <p class="notice notice-error" id="code-error" role="alert">@error</p>
         }
     </div>
 </main>

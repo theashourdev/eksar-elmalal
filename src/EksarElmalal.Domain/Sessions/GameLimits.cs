@@ -17,11 +17,18 @@ public sealed record GameLimits
     public int VoteSeconds { get; init; } = 30;
     public int RoomCodeLength { get; init; } = 6;
 
+    /// <summary>How long a dropped connection still counts as connected, so a brief loss changes nothing.</summary>
+    public int DisconnectGraceSeconds { get; init; } = 8;
+
+    /// <summary>How long the host can be gone before the next player takes over.</summary>
+    public int HostHandoverSeconds { get; init; } = 60;
+
     public bool AreValid() =>
         MinPlayers >= Session.MinPlayersToContinue && MaxPlayers >= MinPlayers && MaxPlayers <= 50
         && MinQuestions >= 1 && MaxQuestions >= MinQuestions && MaxQuestions <= 100
         && IcebreakerEvery is 0 or >= 2
         && MinVotersForAnonymity >= 3
         && VoteSeconds is >= 5 and <= 250
-        && RoomCodeLength is >= RoomCode.MinLength and <= RoomCode.MaxLength;
+        && RoomCodeLength is >= RoomCode.MinLength and <= RoomCode.MaxLength
+        && DisconnectGraceSeconds >= 1 && HostHandoverSeconds >= DisconnectGraceSeconds;
 }

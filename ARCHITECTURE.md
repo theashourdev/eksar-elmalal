@@ -3,7 +3,7 @@
 This is the agreed blueprint for the game described in the SRS (`وثيقة-متطلبات-نظام-اكسر-الملل-srs.md`).
 It records decisions and the reasons behind them. When a decision changes, change it here first.
 
-**Status:** steps 1 to 3 of 7 are done. Pass & Play can be played from start to finish. See [Build order](#build-order).
+**Status:** steps 1 to 4 of 7 are done. Both modes can be played from start to finish. See [Build order](#build-order).
 
 ## Running it
 
@@ -90,20 +90,29 @@ so callers must run one command at a time per session.
 
 | Direction | Messages |
 |---|---|
-| HTTP POST | Create and join. These set the cookie and need anti-forgery protection. |
-| Client to hub | `Sync`, `StartGame`, `SubmitVote`, `Reveal`, `NextRound`, `KickPlayer` |
-| Hub to client | `PlayerJoined`, `PlayerLeft`, `RoundStarted`, `VoteProgress`, `RoundRevealed`, `HostChanged`, `SessionFinished` |
+| HTTP POST | Every action, in both modes: create, join, start, vote, reveal, next, settings, remove, end |
+| Hub to client | `State` with the whole room after any change, and `Removed` when a device no longer belongs to it |
 
-- **Reconnecting:** every event carries a version number. After a refresh, a reconnect or a gap in versions, the client
-  calls `Sync` and gets a full snapshot, including whether it has already voted.
-- **Secrecy:** `VoteProgress` says who has voted, never what they chose. This applies to the host too.
+**The hub takes no commands.** The first design sent votes and host actions through it. Keeping them on the HTTP API means one
+command path for both modes, where validation, authorization and anti-forgery already work, and it leaves nothing on the hub to
+flood. Votes still reach every phone in milliseconds (see [Performance](#performance)).
+
+- **Reconnecting:** every push is a complete snapshot with an increasing version, and the hub sends one on each connect. A client
+  that missed something is correct again after the next message, and ignores anything older than what it has.
+- **Secrecy:** the state says who has voted, never what they chose. It is the same for everyone in the room, host included.
 - **No stuck rounds:** a round is revealed when every connected player has voted, or when the host forces it.
+- **Connection status:** `RoomRegistry` tracks live connections in memory. A drop shorter than 8 seconds counts as connected. After a
+  server restart, devices reconnect and fill it again.
+- **Things that happen without a command:** `RoomMonitor` checks twice a second for a finished countdown, a changed connection or
+  an absent host.
+- **Redrawing:** updates arrive while people are choosing. `room.js` gives each screen a key made of everything it shows and
+  redraws only when the key changes. When you add something to a screen, add it to the key.
 - **Host handover:** if the host is gone for 60 seconds, the next player becomes host. If the host leaves, it happens at once.
 - **Leaving:** a player who leaves can return to the same seat from the same device. A kicked player cannot. If fewer than
   2 active players are left in a running game, it finishes with the results so far.
 - **Pass & Play:** a privacy curtain sits between turns and opens only when pressed and held. A refresh, or switching to another
   app, always returns to the curtain with nothing selected. The group reveals together with a button, so the last voter does
-  not see the result alone. It uses plain HTTP (`/api/rooms/{code}`), and the hub will call the same `GameService`.
+  not see the result alone.
 - **Repeated taps:** commands name the round they are for, so a late or double tap cannot affect the next round.
 
 ## Game rules
@@ -171,8 +180,16 @@ elsewhere only as a trim. Each question type owns one of its colours, so players
 
 ## Performance
 
-- SQL Server is the source of truth. Today each command loads its room and saves it. Step 4 keeps active rooms in memory, so a
-  vote will cost one `INSERT` and one small broadcast.
+- SQL Server is the source of truth, and each command loads its room and saves it. Keeping active rooms in memory was planned but
+  is not needed at the measured speed, and it would add a second copy of the truth to keep correct.
+- Measured on one laptop with a Debug build, LocalDB and no network delay, from sending a vote until every phone has it:
+
+  | Load | Median | 95% within | Slowest |
+  |---|---|---|---|
+  | 1 room, 10 phones | 15 ms | 28 ms | 30 ms |
+  | 30 rooms, 240 phones | 36 ms | 75 ms | 204 ms |
+
+  Measure again on the real host, where the database is a network hop away
 - Commands run one at a time per room, which removes races between voting and revealing.
 - The question bank is read once, when a game starts, so it is not cached. `HybridCache` fits here if that ever shows up in measurements.
 - The design assumes one server. Running several would also need a SignalR backplane and room affinity.
@@ -188,13 +205,14 @@ time and room code length. The app refuses to start if a value is out of range.
 |---|---|
 | Impersonation | An encrypted, signed `HttpOnly` cookie holds only the visitor's public id. The server works out the player. |
 | Lost or leaked cookie keys | The keys are in the `DataProtectionKeys` table, so restarts and deployments do not end games. They are not encrypted there, so treat database access as access to every visitor. |
-| Finding other rooms | A room you are not in and a room that does not exist give the same answer |
+| Finding other rooms | A one-phone room looks the same as one that does not exist. Anyone with the code of a multi-device room can see the host's nickname and ask to join, so step 6 limits guessing. |
+| Staying after removal | A removed device is cut off from pushes at once, and cannot rejoin |
 | Acting for others | Each command checks that this visitor controls that player. Host commands also check the host seat. |
 | Database keys in URLs | See [Ids in URLs](#ids-in-urls) |
 | SQL injection | EF Core with parameters only |
 | XSS | User text is inserted as text, never as HTML, with a strict CSP |
-| CSRF | Anti-forgery tokens on forms, and an `Origin` check on hub connections |
-| Flooding | ASP.NET Core rate limiting for HTTP, plus a hub filter, because the built-in limiter does not cover individual hub calls |
+| CSRF | Anti-forgery tokens on forms and API calls. The hub only sends, and the `SameSite=Lax` cookie keeps other sites from opening it. |
+| Flooding | ASP.NET Core rate limiting for HTTP, including opening hub connections. The hub accepts no calls. |
 | Malicious imports | Size, count and length limits. Unknown fields or values reject the whole file. |
 
 ## Cleanup
@@ -243,7 +261,7 @@ No project file names a version. To move to another one, for example .NET 11, ch
 - [x] **1. Foundation:** solution, database, public ids, seeded question bank
 - [x] **2. Game engine:** state machine, deck composer, scoring, all tested without a UI
 - [x] **3. Pass & Play:** visitor cookie and the first playable screens
-- [ ] **4. Multi-Device:** SignalR, reconnecting, host handover
+- [x] **4. Multi-Device:** SignalR, reconnecting, host handover
 - [ ] **5. Custom questions** and JSON import/export
 - [ ] **6. Hardening:** CSP, rate limits, load test, cleanup job, hotspot option
 - [ ] **7. AI question provider,** later

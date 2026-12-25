@@ -3,6 +3,7 @@ using System.Text.Unicode;
 using EksarElmalal.Domain.Sessions;
 using EksarElmalal.Infrastructure;
 using EksarElmalal.Web.Identity;
+using EksarElmalal.Web.Realtime;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.WebEncoders;
 
@@ -14,6 +15,7 @@ builder.Services.AddControllersWithViews(o => o.Filters.Add<AutoValidateAntiforg
 builder.Services.AddAntiforgery(o => o.HeaderName = "X-CSRF-Token");
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddVisitorIdentity(builder.Environment);
+builder.Services.AddRealtime();
 builder.Services.AddOptions<GameLimits>().BindConfiguration(GameLimits.Section)
     .Validate(limits => limits.AreValid(), $"The {GameLimits.Section} configuration section has values out of range.")
     .ValidateOnStart();
@@ -38,6 +40,7 @@ app.MapStaticAssets();
 
 // Attribute routes only: a catch-all {id} route would invite database keys into URLs.
 app.MapControllers().WithStaticAssets();
+app.MapHub<GameHub>(GameHub.Path);
 app.MapHealthChecks("/health");
 
 await app.Services.InitializeDatabaseAsync();

@@ -41,6 +41,7 @@ public static class InfrastructureSetup
         services.AddScoped<IGameStore, GameStore>();
         services.AddScoped<GameService>();
         services.AddSingleton<SessionGate>();
+        services.AddSingleton<RoomRegistry>();
         services.AddHealthChecks().AddDbContextCheck<GameDbContext>();
         return services;
     }

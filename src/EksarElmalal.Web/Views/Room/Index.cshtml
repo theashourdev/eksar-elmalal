@@ -1,14 +1,19 @@
 @using Microsoft.AspNetCore.Antiforgery
 @inject IAntiforgery Antiforgery
-@model EksarElmalal.Contracts.Sessions.SessionState
+@model EksarElmalal.Contracts.Sessions.RoomView
 @{
     ViewData["Title"] = "اكسر الملل";
 }
-<div id="room" data-code="@Model.RoomCode" data-csrf="@Antiforgery.GetAndStoreTokens(Context).RequestToken">
+<div id="room" data-code="@Model.State.RoomCode" data-csrf="@Antiforgery.GetAndStoreTokens(Context).RequestToken">
     <noscript><p class="notice">شغّل JavaScript في المتصفح عشان تلعب.</p></noscript>
 </div>
+<p id="connection" class="connection" role="status" hidden>النت قطع. بنرجّعك مكانك…</p>
 <dialog id="menu" class="menu" aria-label="القايمة"></dialog>
-<script type="application/json" id="initial-state">@Json.Serialize(Model)</script>
+<script type="application/json" id="initial-view">@Json.Serialize(Model)</script>
 @section Scripts {
+    @if (Model.State.Mode == "multiDevice")
+    {
+        <script src="~/lib/signalr/signalr.min.js" defer></script>
+    }
     <script type="module" src="~/js/room.js"></script>
 }
