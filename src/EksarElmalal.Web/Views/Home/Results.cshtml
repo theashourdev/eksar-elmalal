@@ -11,39 +11,61 @@
         "openBook" => ("كتاب مفتوح", "أسهل حد يتخمّن"),
         _ => ("صندوق أسرار", "أصعب حد يتخمّن"),
     };
+
+    // The first title gets top billing. That is نجم السهرة unless مين فيكم؟ never came up or ended in a tie.
+    var star = Model.Titles.FirstOrDefault();
 }
-<div class="trim"></div>
+@* A film poster. It fits one phone screen in most games, so a screenshot shares as well as the link. *@
 <main class="screen">
     <div class="screen-body">
-        <h1>ألقاب السهرة</h1>
-        @if (Model.Titles.Count == 0)
-        {
-            <p class="lead">تعادل كامل! محدش خطف لقب المرة دي.</p>
-        }
-        <ul class="titles">
-            @foreach (var award in Model.Titles)
-            {
-                var (name, reason) = Describe(award.Title);
-                <li>
-                    <p class="title-winner"><bdi>@string.Join(" و", award.Winners)</bdi></p>
-                    <p><strong>@name</strong> @reason</p>
-                </li>
-            }
-        </ul>
-        @if (Model.Scores.Any(s => s.Points > 0))
-        {
-            <h2>التخمينات الصح</h2>
-            <ol class="scores">
-                @foreach (var score in Model.Scores)
+        <article class="poster">
+            <div class="sunset">
+                <h1>ألقاب السهرة</h1>
+                @if (star is null)
                 {
-                    <li><bdi>@score.Name</bdi><span>@score.Points</span></li>
+                    <p class="star-name star-names">تعادل كامل!</p>
+                    <p class="star-reason">محدش خطف لقب المرة دي.</p>
                 }
-            </ol>
-        }
+                else
+                {
+                    var (name, reason) = Describe(star.Title);
+                    <p class="star-name @(star.Winners.Count > 1 ? "star-names" : "")"><bdi>@string.Join(" و", star.Winners)</bdi></p>
+                    <p class="star-title">@name</p>
+                    <p class="star-reason">@reason</p>
+                }
+            </div>
+            @if (Model.Titles.Count > 1)
+            {
+                <ul class="cast">
+                    @foreach (var award in Model.Titles.Skip(1))
+                    {
+                        var (name, reason) = Describe(award.Title);
+                        <li>
+                            <strong>@name</strong>
+                            <bdi>@string.Join(" و", award.Winners)</bdi>
+                            <small>@reason</small>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (Model.Scores.Any(s => s.Points > 0))
+            {
+                <div class="guesses">
+                    <h2>التخمينات الصح</h2>
+                    <ol class="scores">
+                        @foreach (var score in Model.Scores)
+                        {
+                            <li><bdi>@score.Name</bdi><span class="digits">@score.Points</span></li>
+                        }
+                    </ol>
+                </div>
+            }
+            <p class="poster-foot">اكسر الملل</p>
+        </article>
     </div>
-    <div class="dock">
-        <a class="button" href="/new">لعبة جديدة</a>
-        <button class="button button-quiet" id="share" type="button" hidden>شارك النتيجة</button>
+    <div class="dock dock-after">
+        <button class="button" id="share" type="button" hidden>شارك النتيجة</button>
+        <a class="button button-quiet" href="/new">لعبة جديدة</a>
         <p class="hint" id="share-status" role="status"></p>
     </div>
 </main>

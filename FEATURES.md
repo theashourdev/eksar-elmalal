@@ -35,6 +35,9 @@ Three things follow from this:
 - **A refused action changes nothing.** `Session` throws a `GameRuleException` with a `GameError`. The API returns it as a stable code plus an
   Egyptian Arabic message from [GameMessages](src/EksarElmalal.Web/Models/GameMessages.cs).
 - **Commands for one room never overlap**, so two votes, or a vote and a reveal, cannot collide.
+- **A tap is never lost while an earlier one waits for its reply.** The live update often brings the next screen first, so `run` in `room.js` sends
+  every command at once and ignores only an exact repeat. The button stays down until its reply arrives. A tap on a bottom button within 0.3
+  seconds of a new screen is ignored, because it is the second half of a double tap.
 
 ## Opening a room
 
@@ -63,6 +66,8 @@ questions. Two options are off by default: a timer, and showing names in «مو�
 
 - All three lead to `/r/{code}` in [RoomController](src/EksarElmalal.Web/Controllers/RoomController.cs). It shows the game to people in the room
   and the join form to everyone else.
+- The lobby shows the code in separate cells with a copy button. The clipboard needs HTTPS, so on a local network `copy` in `room.js` falls back to
+  the browser's older copy command.
 - `RoomCode.Clean` forgives lower case, spaces, dashes, and O, I or L typed for 0 and 1.
 - The QR code is drawn on the server as an SVG at `/r/{code}/qr.svg`. It uses the address the page was opened with, which is why the host should
   not open the game as `localhost` when other phones will scan it.
@@ -96,7 +101,7 @@ voted, the group puts the phone in the middle and reveals together.
 **How it works**
 
 - `Session.GetPendingVoters` gives the order. In «مين يعرف التاني أكتر؟» the player being asked about goes first.
-- [curtain.js](src/EksarElmalal.Web/wwwroot/js/curtain.js) needs a 650 ms hold and closes again if released early. Space or Enter works from a
+- [curtain.js](src/EksarElmalal.Web/wwwroot/js/curtain.js) needs a 650 ms hold, shown by a ring that fills, and closes again if released early. Space or Enter works from a
   keyboard, and a screen reader can open it with a normal click.
 - Which player opened the curtain is kept only in the page's memory (`openedFor` in `room.js`). A reload, or switching to another app, therefore
   always returns to a closed curtain with nothing selected.
@@ -180,7 +185,8 @@ voted, the group puts the phone in the middle and reveals together.
 - `Session.TryAutoReveal` runs after every command and whenever `RoomMonitor` finds a room that needs attention. If nobody has voted and nobody is
   connected, it waits instead of skipping the question.
 - The end time is stored on the round, and the server decides when time is up. Phones receive the milliseconds left, not a clock time, so a phone with
-  a wrong clock still counts down correctly.
+  a wrong clock still counts down correctly. The bar is measured against `Game:VoteSeconds`, which the room page passes to the script.
+- The result shows its final numbers at once. Only the bars and the winner move, for about a third of a second, so nobody waits for a number.
 
 **Tests:** [RoundTests](tests/EksarElmalal.Domain.Tests/RoundTests.cs), [MultiDeviceTests](tests/EksarElmalal.Integration.Tests/MultiDeviceTests.cs)
 
@@ -218,6 +224,7 @@ voted, the group puts the phone in the middle and reveals together.
 - When the game finishes, `GameService` saves the final card as JSON in `SessionSummaries`. The page at `/results/{publicId}` reads only that, so it
   still works after the votes are deleted.
 - Anyone with the link can open the page, so it holds only names, points and titles.
+- It is laid out as a film poster that fits one phone screen in most games, so a screenshot can be shared as well as the link.
 
 **Tests:** [ScoreboardTests](tests/EksarElmalal.Domain.Tests/ScoreboardTests.cs), [FullGameTests](tests/EksarElmalal.Integration.Tests/FullGameTests.cs)
 
@@ -404,7 +411,7 @@ screen will not update. The state goes to everyone in the room, so never put any
 5. [QuestionLabels](src/EksarElmalal.Web/Models/QuestionLabels.cs), [QuestionForm](src/EksarElmalal.Web/Models/QuestionForm.cs),
    [_QuestionFields](src/EksarElmalal.Web/Views/Shared/_QuestionFields.cshtml) and
    [question-form.js](src/EksarElmalal.Web/wwwroot/js/question-form.js): writing one.
-6. `TONES`, `ballot` and `outcome` in [room.js](src/EksarElmalal.Web/wwwroot/js/room.js), and its colour in
+6. `TYPES`, `ballot` and `outcome` in [room.js](src/EksarElmalal.Web/wwwroot/js/room.js), and its colour and shape under `[data-type]` in
    [site.css](src/EksarElmalal.Web/wwwroot/css/site.css).
 7. Some questions in the bank, and tests.
 
@@ -421,6 +428,6 @@ dotnet ef migrations add <Name> -p src/EksarElmalal.Infrastructure -s src/EksarE
 - Own questions belong to the browser too. Exporting them is the only backup.
 - The host cannot see or remove a question another player added.
 - The site must run on a single server. More than one needs the changes described under [Performance](ARCHITECTURE.md#performance).
-- Over a local network there is no share button and the screen can turn off, because browsers allow both only over HTTPS.
+- Over a local network the buttons that send a link are missing and the screen can turn off, because browsers allow both only over HTTPS.
 - It has not been tested yet on a public host or on Safari on an iPhone.
 - AI questions are not built yet.

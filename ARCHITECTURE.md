@@ -176,20 +176,32 @@ Sources (bank | host's own | added in the room | AI later) → DeckBuilder → D
 
 ## Design
 
-The look comes from خيامية, the appliqué cloth of Egyptian street tents. The cloth is the privacy curtain, and it appears
-elsewhere only as a trim. Each question type owns one of its colours, so players can tell what they are playing at a glance.
+An evening on a Cairo rooftop, lettered like an old Egyptian film poster. The home page is the sunset over the rooftops, the sky behind the
+game gets darker with every question, and the final card is a film poster with نجم السهرة in top billing.
 
-| Type | Colour |
-|---|---|
-| مين فيكم؟ | Blue |
-| مين يعرف التاني أكتر؟ | Red |
-| مواقف واختيارات | Green |
-| أه ولا لأ | Saffron |
-| كسر رتم | White with the tent trim |
+- **The cloth means "hidden".** خيامية, the appliqué cloth of Egyptian street tents, is the curtain between two players and covers the votes
+  until the reveal. A strip of it marks كسر رتم, and an error page shows it torn. Do not use it as plain decoration.
+- **Stitches mean "chosen".** A dashed line sewn inside the edge marks what a player picked, and the patches that name a type.
+- **Each question type owns a colour and a shape**, so it can be recognized at a glance, also by someone who cannot tell the colours apart:
 
-- **Fonts:** Rakkas for the logo, names and winners. Alexandria for everything people read. Both are open source and self-hosted.
+  | Type | Colour | Shape |
+  |---|---|---|
+  | مين فيكم؟ | Sky blue | A person in a star |
+  | مين يعرف التاني أكتر؟ | Coral | An eye |
+  | مواقف واختيارات | Mint | Four diamonds |
+  | أه ولا لأ | Amber | Two halves |
+  | كسر رتم | Lilac | A bolt |
+
+- **Text on a colour is always ink** (`--night`). Every accent is bright enough for that, with a contrast of at least 6:1.
+- **Fonts:** Marhey for the logo, names and winners, Alexandria for everything people read, Martian Mono for room codes, seconds and counts. All
+  are open source and self-hosted, so the CSP needs no outside address.
 - **Player text** always goes through `h()` in `dom.js`, which creates text nodes. Never use `innerHTML`.
-- **Styles** live in one file, `site.css`, and there are no inline scripts or style attributes, which keeps the strict CSP possible.
+- **Styles** live in one file, `site.css`, and there are no inline scripts or style attributes, which keeps the strict CSP possible. Values that
+  change while playing, such as the time left, are set from scripts as CSS variables.
+- **Never let anything make the page wider than the phone.** It moves the buttons out of reach. To paint past an edge, use a shadow or a border image.
+- **Motion** is short and answers something: a player arriving, the bars and winner at the reveal, a button waiting for its reply, the curtain. Nobody
+  ever waits for an animation to read a result. It is all off for people who ask
+  their device for less motion.
 
 ## Performance
 

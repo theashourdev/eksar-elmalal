@@ -1,10 +1,14 @@
 @using Microsoft.AspNetCore.Antiforgery
+@using EksarElmalal.Domain.Sessions
+@using Microsoft.Extensions.Options
 @inject IAntiforgery Antiforgery
+@inject IOptions<GameLimits> Limits
 @model EksarElmalal.Contracts.Sessions.RoomView
 @{
     ViewData["Title"] = "اكسر الملل";
 }
-<div id="room" data-code="@Model.State.RoomCode" data-csrf="@Antiforgery.GetAndStoreTokens(Context).RequestToken">
+<div id="room" data-code="@Model.State.RoomCode" data-csrf="@Antiforgery.GetAndStoreTokens(Context).RequestToken"
+     data-vote-seconds="@Limits.Value.VoteSeconds">
     <noscript><p class="notice">شغّل JavaScript في المتصفح عشان تلعب.</p></noscript>
 </div>
 <p id="connection" class="connection" role="status" hidden>النت قطع. بنرجّعك مكانك…</p>

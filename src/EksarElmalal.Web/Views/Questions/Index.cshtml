@@ -9,7 +9,7 @@
 <main class="screen">
     <div class="screen-body">
         <div class="bar">
-            <h1>أسئلتي@(Model.Count > 0 ? $" ({Model.Count})" : "")</h1>
+            <h1 class="title">أسئلتي@(Model.Count > 0 ? $" ({Model.Count})" : "")</h1>
             <a class="link" href="/">الرئيسية</a>
         </div>
         @if (error is not null)
@@ -23,7 +23,7 @@
 
         @if (Model.Count == 0)
         {
-            <p class="lead">اكتب أسئلة عن شلّتك، وهتلاقيها وسط اللعب.</p>
+            <p class="lead empty">اكتب أسئلة عن شلّتك، وهتلاقيها وسط اللعب.</p>
         }
         else
         {
@@ -32,7 +32,7 @@
                 @foreach (var question in Model)
                 {
                     <li class="patch" data-type="@QuestionLabels.Key(question.Type)">
-                        <p class="patch-type">@QuestionLabels.NameOf(question.Type)</p>
+                        <p class="patch-type"><span class="motif"></span>@QuestionLabels.NameOf(question.Type)</p>
                         <p class="patch-text" dir="auto">@QuestionLabels.TextOf(question)</p>
                         @if (question.Options.Count > 0)
                         {
@@ -57,7 +57,8 @@
             <form method="post" action="/questions/import" enctype="multipart/form-data" id="import-form">
                 @Html.AntiForgeryToken()
                 <label class="file button button-quiet">
-                    ضيف أسئلة من ملف JSON
+                    <span class="file-idle">ضيف أسئلة من ملف JSON</span>
+                    <span class="file-busy">بنقرا الملف…</span>
                     <input type="file" name="file" accept=".json,application/json" />
                 </label>
             </form>

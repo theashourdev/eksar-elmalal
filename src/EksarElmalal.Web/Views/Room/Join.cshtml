@@ -8,8 +8,8 @@
     <form class="screen-form" method="post" action="/r/@ViewData["Code"]/join" autocomplete="off">
         @Html.AntiForgeryToken()
         <div class="screen-body">
-            <div class="asking">
-                <p>العزومة من عند</p>
+            <div>
+                <p class="lead">العزومة من عند</p>
                 <h1 class="winner"><bdi>@Model.HostName</bdi></h1>
             </div>
             @if (error is not null)

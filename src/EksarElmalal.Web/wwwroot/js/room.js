@@ -7,10 +7,18 @@ import { readQuestion, setUpQuestionForm } from "./question-form.js";
 const root = document.getElementById("room");
 const menu = document.getElementById("menu");
 const { code, csrf } = root.dataset;
+const voteMilliseconds = Number(root.dataset.voteSeconds) * 1000;
 const api = createApi(code, csrf);
 
-const TONES = { whoAmongYou: "blue", whoKnowsBest: "red", scenario: "green", yesNo: "saffron", icebreaker: "cotton" };
+const TYPES = {
+    whoAmongYou: { tone: "blue", name: "مين فيكم؟" },
+    whoKnowsBest: { tone: "red", name: "مين يعرف التاني أكتر؟" },
+    scenario: { tone: "green", name: "مواقف واختيارات" },
+    yesNo: { tone: "saffron", name: "أه ولا لأ" },
+    icebreaker: { tone: "lilac", name: "كسر رتم" },
+};
 const VOTES = { one: "صوت واحد", two: "صوتين", few: "أصوات", many: "صوت", other: "صوت", zero: "صوت" };
+const DOUBLE_TAP_MS = 300;
 const plural = new Intl.PluralRules("ar-EG");
 
 const initial = JSON.parse(document.getElementById("initial-view").textContent);
@@ -19,15 +27,22 @@ let state = initial.state;
 let mine = initial.myPlayerIds;
 let deadline = null;
 
-let busy = false;
+// The last command sent to each path, while it waits for its reply.
+const inFlight = new Map();
+let tapped = null;
 let leaving = false;
 let drawnKey = null;
+let drawnScreen = null;
+let drawnAt = 0;
 let menuPage = drawMenu;
 let live = null;
 
 // Which player has opened the curtain. Only kept in memory: after a refresh the curtain is always closed.
 let openedFor = null;
 let skipped = [];
+
+// Players already drawn, so that only someone who has just come in is animated.
+let known = null;
 
 const player = id => state.players.find(p => p.id === id);
 const nameOf = id => player(id)?.name ?? "";
@@ -45,10 +60,26 @@ function countVotes(count) {
 
 /* State */
 
-/** Sends one command at a time and shows the state that comes back. */
-async function run(path, body) {
-    if (busy) return false;
-    busy = true;
+/**
+ * Sends a command and shows the state that comes back. A live update can bring the next screen before the reply to
+ * the last tap arrives, so a tap there is sent as well. Only a repeat of the same command is ignored.
+ */
+function run(path, body) {
+    const key = JSON.stringify(body);
+    const last = inFlight.get(path);
+    if (last && last.key === key) return Promise.resolve(false);
+
+    // Commands to the same path keep their order, so the last change to a setting wins.
+    const command = { key };
+    command.reply = Promise.resolve(last?.reply).then(() => send(path, body)).finally(() => {
+        if (inFlight.get(path) === command) inFlight.delete(path);
+    });
+    inFlight.set(path, command);
+    showBusy(tapped, command.reply);
+    return command.reply;
+}
+
+async function send(path, body) {
     try {
         const view = await api.send(path, body);
         accept(view.state, view.myPlayerIds);
@@ -59,10 +90,23 @@ async function run(path, body) {
         else if (error.code !== "offline") await reload();
         showProblem(error.message);
         return false;
-    } finally {
-        busy = false;
     }
 }
+
+/** Keeps the button down until the reply arrives, so a tap is seen at once even on a slow network. */
+function showBusy(button, reply) {
+    button?.setAttribute("aria-busy", "true");
+    reply.finally(() => button?.removeAttribute("aria-busy"));
+}
+
+document.addEventListener("click", event => {
+    tapped = event.target.closest("button");
+    // The second half of a double tap must not press what the new screen put in the same place.
+    if (tapped?.closest(".dock") && performance.now() - drawnAt < DOUBLE_TAP_MS) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+}, true);
 
 async function reload() {
     try {
@@ -101,6 +145,9 @@ function render() {
     const { key, tone, build } = screen();
     if (key !== drawnKey) {
         drawnKey = key;
+        const name = `${JSON.parse(key)[0]} ${state.round?.no}`;
+        if (name !== drawnScreen) drawnAt = performance.now();
+        drawnScreen = name;
         document.body.dataset.tone = tone;
         redraw(root, build());
     }
@@ -108,9 +155,13 @@ function render() {
     // An added question can make the game longer in the middle of a vote, which must not redraw the ballot.
     const position = root.querySelector(".progress");
     if (position) position.textContent = progress(state.round);
+    document.body.style.setProperty("--evening", evening());
     if (menu.open) menuPage();
     tick();
 }
+
+/** The sky starts at sunset and is dark by the last question. */
+const evening = () => state.round ? (state.round.no - 1) / Math.max(1, state.roundCount - 1) : 0;
 
 /** Replaces the content but keeps typed text and focus. A new screen moves focus to its heading. */
 function redraw(container, content) {
@@ -147,7 +198,7 @@ function screen() {
     }
 
     const round = state.round;
-    const tone = TONES[round.type];
+    const { tone } = TYPES[round.type];
     if (round.type === "icebreaker") {
         return { key: JSON.stringify(["card", round.no, host(), state.roundCount]), tone, build: () => [h("div", { class: "trim" }), icebreaker(round)] };
     }
@@ -170,15 +221,28 @@ function screen() {
 }
 
 const layout = (body, dock) => h("main", { class: "screen" }, h("div", { class: "screen-body" }, body), h("div", { class: "dock" }, dock));
+const icon = name => h("span", { class: `icon icon-${name}` });
 const button = (label, onclick, props = {}) => h("button", { class: "button", type: "button", onclick, ...props }, label);
 const linkButton = (label, onclick, props = {}) => h("button", { class: "link", type: "button", onclick, ...props }, label);
-const countdown = () => deadline !== null && h("p", { class: "countdown", role: "timer" });
+const countdown = () => deadline !== null && h("div", { class: "countdown" },
+    h("div", { class: "countdown-line" }),
+    h("p", { class: "countdown-seconds", role: "timer", dir: "ltr" }));
 
 const progress = round => `سؤال ${round.no} من ${state.roundCount}`;
 
 const roundBar = round => h("div", { class: "bar" },
     h("p", { class: "progress" }, progress(round)),
     linkButton("القايمة", openMenu));
+
+/** The question on its card, under a patch that names its type. */
+const card = (round, text, note) => h("div", { class: "card asking", "data-type": round.type },
+    h("p", { class: "type-tag" }, h("span", { class: "motif" }), TYPES[round.type].name),
+    note && h("p", { class: "prompt" }, note),
+    text);
+
+/** A star with the first letter of the name, coloured by the order people came in. */
+const avatar = p => h("span", { class: "avatar", "data-seat": String(state.players.indexOf(p) % 5), "aria-hidden": "true" },
+    String.fromCodePoint(p.name.codePointAt(0)));
 
 /* Lobby */
 
@@ -190,7 +254,7 @@ const startButton = missing => [
 function sharedLobby() {
     const count = activePlayers().length;
     return layout([
-        h("h1", { tabindex: "-1" }, "مين بيلعب؟"),
+        h("h1", { class: "title", tabindex: "-1" }, "مين بيلعب؟"),
         playerList(),
         count < state.maxPlayers && addPlayerForm("room-nickname", "ضيف لاعب"),
         ownQuestions(),
@@ -200,16 +264,16 @@ function sharedLobby() {
 function lobby() {
     const count = activePlayers().length;
     const status = h("p", { class: "hint", role: "status" });
-    return layout([
-        h("h1", { tabindex: "-1" }, "ادخلوا من موبايلاتكم"),
-        h("div", { class: "invite" },
-            h("img", { src: `/r/${code}/qr.svg`, alt: "كود QR للأوضة", width: 148, height: 148 }),
-            h("div", {},
-                h("p", {}, "الكود"),
-                h("p", { class: "room-code", dir: "ltr" }, code),
-                canShare && linkButton("ابعت الرابط", () => share(status)),
-                status)),
-        h("section", {}, h("h2", {}, `اللاعيبة (${count})`), playerList()),
+    const screen = layout([
+        h("h1", { class: "title", tabindex: "-1" }, "ادخلوا من موبايلاتكم"),
+        h("div", { class: "card invite" },
+            h("img", { src: `/r/${code}/qr.svg`, alt: "كود QR للأوضة", width: 240, height: 240 }),
+            h("p", { class: "room-code", dir: "ltr" }, code),
+            h("div", { class: "invite-actions" },
+                button([icon("copy"), "انسخ الكود"], () => copyCode(status), { class: "button button-quiet" }),
+                canShare && button([icon("send"), "ابعت الرابط"], () => share(status), { class: "button button-quiet" })),
+            status),
+        h("section", { class: "field" }, h("h2", {}, `اللاعيبة (${count} من ${state.maxPlayers})`), playerList()),
         count < state.maxPlayers && h("details", {},
             h("summary", {}, "فيه حد هيلعب معاك على نفس الموبايل؟"),
             addPlayerForm("room-nickname", "اسمه إيه؟")),
@@ -217,6 +281,9 @@ function lobby() {
     ], amHost()
         ? startButton(state.minPlayers - count)
         : h("p", { class: "hint", role: "status" }, `اللعبة هتبدأ من عند ${host().name}.`));
+    screen.classList.add("screen-wide");
+    screen.firstChild.classList.add("lobby");
+    return screen;
 }
 
 const ownQuestions = () => h("div", {},
@@ -227,6 +294,24 @@ const ownQuestions = () => h("div", {},
 
 // Both only exist on secure origins. The code itself always works.
 const canShare = Boolean(navigator.share || navigator.clipboard);
+
+async function copyCode(status) {
+    status.textContent = await copy(code) ? "الكود اتنسخ." : "الكود ماتنسخش. دوس عليه مطوّل وانسخه.";
+}
+
+/** The clipboard needs HTTPS. On a local network the older command still works. */
+async function copy(text) {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        const selection = getSelection();
+        selection.selectAllChildren(root.querySelector(".room-code"));
+        const isCopied = document.execCommand("copy");
+        selection.removeAllRanges();
+        return isCopied;
+    }
+}
 
 async function share(status) {
     try {
@@ -246,10 +331,13 @@ function canRemove(p) {
 }
 
 function playerList() {
-    return h("ul", { class: "players" }, activePlayers().map(p => h("li", {},
+    const arrived = known ? activePlayers().filter(p => !known.has(p.id)) : [];
+    known = new Set(activePlayers().map(p => p.id));
+    return h("ul", { class: "players" }, activePlayers().map(p => h("li", { class: arrived.includes(p) && "arrived" },
         h("div", {},
+            avatar(p),
             h("bdi", {}, p.name),
-            !onePhone && p.isHost && h("span", { class: "tag" }, "صاحب الأوضة"),
+            !onePhone && p.isHost && h("span", { class: "tag tag-host" }, "صاحب الأوضة"),
             !p.isConnected && h("span", { class: "tag" }, "مش متصل")),
         canRemove(p) && linkButton("شيل", () => run(`/players/${encodeURIComponent(p.id)}/remove`), { "aria-label": `شيل ${p.name}` }))));
 }
@@ -293,9 +381,10 @@ function curtainFor(round, voterId, pending) {
 function ballot(round, voterId) {
     const isPerson = round.type === "whoAmongYou";
     const choices = isPerson
-        ? round.candidateIds.map(id => ({ value: id, label: nameOf(id) }))
+        ? round.candidateIds.map(id => ({ value: id, label: nameOf(id), avatar: avatar(player(id)) }))
         : optionsOf(round).map((label, i) => ({ value: String(i), label }));
 
+    const shape = round.type === "yesNo" ? "choices-pair" : isPerson && choices.length > 4 ? "choices-many" : "";
     const submit = h("button", { class: "button", disabled: true }, "سجّل صوتي");
     const form = h("form", {
         class: "screen-form",
@@ -315,27 +404,29 @@ function ballot(round, voterId) {
         h("div", { class: "screen-body" },
             !onePhone && roundBar(round),
             countdown(),
-            h("div", { class: "asking" },
-                prompt(round, voterId),
-                h("h1", { class: "question", tabindex: "-1", id: "question" }, round.text)),
-            h("div", { class: `choices${round.type === "yesNo" ? " choices-pair" : ""}`, role: "radiogroup", "aria-labelledby": "question" },
+            card(round, h("h1", { class: "question", tabindex: "-1", id: "question" }, round.text), prompt(round, voterId)),
+            privacyNote(round),
+            h("div", { class: `choices ${shape}`, role: "radiogroup", "aria-labelledby": "question" },
                 choices.map(c => h("label", { class: "choice" },
-                    h("input", { type: "radio", name: "choice", value: c.value }), h("span", { dir: "auto" }, c.label)))),
-            h("p", { class: "hint" }, privacyNote(round))),
+                    h("input", { type: "radio", name: "choice", value: c.value }),
+                    h("span", {}, c.avatar, h("bdi", { class: "choice-text" }, c.label)))))),
         h("div", { class: "dock" }, submit));
     return h("main", { class: "screen" }, form);
 }
 
 function prompt(round, voterId) {
     if (round.type !== "whoKnowsBest") return null;
-    return h("p", {}, round.subjectId === voterId ? "السؤال ده عنك. اختار إجابتك الحقيقية." : "خمّن الإجابة.");
+    return round.subjectId === voterId ? "السؤال ده عنك. اختار إجابتك الحقيقية." : "خمّن الإجابة.";
 }
 
+/** Said before the choices, because it may change what someone picks. */
 function privacyNote(round) {
+    const note = (name, text, props = { class: "privacy" }) => h("p", props, icon(name), h("span", {}, text));
     switch (round.visibility) {
-        case "named": return "الأسماء هتظهر مع النتيجة.";
-        case "anonymousSmallGroup": return "هتظهر الأرقام بس، لكن عددكم قليل وممكن يتعرف مين اختار إيه.";
-        default: return "صوتك سري. هتظهر الأرقام بس.";
+        case "named": return note("eye", "الأسماء هتظهر مع النتيجة.");
+        case "anonymousSmallGroup":
+            return note("eye", "هتظهر الأرقام بس، لكن عددكم قليل وممكن يتعرف مين اختار إيه.", { class: "privacy privacy-warning" });
+        default: return note("lock", "صوتك سري. هتظهر الأرقام بس.");
     }
 }
 
@@ -344,6 +435,7 @@ const reveal = round => run("/reveal", { roundNo: round.no });
 function everyoneVoted(round) {
     return layout([
         roundBar(round),
+        h("div", { class: "sealed" }),
         h("h1", { class: "winner", tabindex: "-1" }, "كله صوّت"),
         h("p", { class: "lead" }, "حطوا الموبايل في النص واكشفوا سوا."),
     ], button("اكشف النتيجة", () => reveal(round)));
@@ -355,9 +447,11 @@ function waiting(round) {
         roundBar(round),
         countdown(),
         h("h1", { class: "winner winner-long", tabindex: "-1" }, isPlaying ? "صوتك اتسجل" : "دورك من السؤال الجاي"),
-        h("section", {},
+        card(round, h("p", { class: "waiting-question" }, round.text)),
+        h("section", { class: "field" },
             h("h2", {}, "مستنيين"),
             h("ul", { class: "players" }, round.pendingVoterIds.map(id => h("li", {}, h("div", {},
+                avatar(player(id)),
                 h("bdi", {}, nameOf(id)),
                 !player(id)?.isConnected && h("span", { class: "tag" }, "مش متصل")))))),
     ], amHost() && round.voteCount > 0 && button("اكشف من غير الباقي", () => reveal(round), { class: "button button-quiet" }));
@@ -368,7 +462,7 @@ function waiting(round) {
 function result(round) {
     return layout([
         roundBar(round),
-        h("h1", { tabindex: "-1" }, round.text),
+        card(round, h("h1", { tabindex: "-1" }, round.text)),
         ...outcome(round),
     ], nextStep(round));
 }
@@ -385,16 +479,17 @@ function outcome(round) {
     if (round.type === "whoKnowsBest") {
         headline = correctOption === null
             ? h("p", { class: "lead" }, `مفيش إجابة من ${nameOf(round.subjectId)}، فمفيش نقط.`)
-            : h("div", {},
+            : h("div", { class: "result-winner" },
                 h("p", { class: "winner winner-long" }, round.options[correctOption]),
                 h("p", {}, correctGuesserIds.length ? `خمّنوها صح: ${names(correctGuesserIds)}` : "ولا حد خمّنها!"));
     } else {
         const isTie = tallies[1]?.count === tallies[0].count;
         const isLong = round.type === "scenario" && !isTie;
-        headline = h("p", { class: `winner${isLong ? " winner-long" : ""}` }, h("bdi", {}, isTie ? "تعادل!" : label(tallies[0])));
+        headline = h("p", { class: `winner result-winner${isLong ? " winner-long" : ""}` }, h("bdi", {}, isTie ? "تعادل!" : label(tallies[0])));
     }
 
-    return [headline, h("ul", { class: "tallies" }, tallies.map(t => h("li", { class: "tally", "--share": t.count / total },
+    const isTop = t => round.type === "whoKnowsBest" ? t.option === correctOption : t.count === tallies[0].count;
+    return [headline, h("ul", { class: "tallies" }, tallies.map(t => h("li", { class: `tally${isTop(t) ? " tally-top" : ""}`, "--share": t.count / total },
         h("bdi", {}, label(t)),
         h("span", {}, countVotes(t.count)),
         t.voterIds.length > 0 && h("p", { class: "tally-voters" }, names(t.voterIds)))))];
@@ -403,7 +498,7 @@ function outcome(round) {
 function icebreaker(round) {
     return layout([
         roundBar(round),
-        h("h1", { class: "question", tabindex: "-1" }, round.text),
+        card(round, h("h1", { class: "question", tabindex: "-1" }, round.text)),
     ], nextStep(round));
 }
 
@@ -492,8 +587,11 @@ const confirmLeave = () => confirmation("تخرج من اللعبة؟",
 
 function tick() {
     for (const element of document.querySelectorAll(".countdown")) {
-        const seconds = deadline === null ? 0 : Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
-        element.textContent = `فاضل ${seconds} ث`;
+        const left = deadline === null ? 0 : Math.max(0, deadline - performance.now());
+        const seconds = Math.ceil(left / 1000);
+        element.style.setProperty("--left", Math.min(1, left / voteMilliseconds));
+        element.lastChild.textContent = seconds;
+        element.lastChild.setAttribute("aria-label", `فاضل ${seconds} ثانية`);
         element.classList.toggle("countdown-ending", seconds <= 5);
     }
 }

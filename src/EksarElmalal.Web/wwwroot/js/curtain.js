@@ -4,8 +4,8 @@ const HOLD_MS = 650;
 const CLOSE_MS = 220;
 
 /**
- * Covers the screen between two players. Holding the button gathers the cloth to the sides; letting go early
- * closes it again, so an accidental tap while passing the phone shows nothing.
+ * Covers the screen between two players. Holding the button fills its ring and gathers the cloth to the sides;
+ * letting go early closes it again, so an accidental tap while passing the phone shows nothing.
  */
 export function createCurtain({ name, status, onOpen, onSkip, onMenu }) {
     let open = 0;
@@ -13,7 +13,7 @@ export function createCurtain({ name, status, onOpen, onSkip, onMenu }) {
     let frame = 0;
     let last = 0;
 
-    const hold = h("button", { class: "button hold", type: "button" }, "دوس مطوّل وافتح");
+    const hold = h("button", { class: "hold", type: "button" }, "دوس مطوّل وافتح");
     const element = h("div", { class: "curtain" },
         h("div", { class: "cloth" }),
         h("div", { class: "cloth" }),
@@ -47,6 +47,7 @@ export function createCurtain({ name, status, onOpen, onSkip, onMenu }) {
     function finish() {
         cancelAnimationFrame(frame);
         element.remove();
+        navigator.vibrate?.(25);
         onOpen();
     }
 

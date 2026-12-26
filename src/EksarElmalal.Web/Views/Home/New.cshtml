@@ -21,7 +21,7 @@
     <form class="screen-form" method="post" action="/new" id="new-game" autocomplete="off">
         @Html.AntiForgeryToken()
         <div class="screen-body">
-            <h1>لعبة جديدة</h1>
+            <h1 class="title">لعبة جديدة</h1>
             @if (error is not null)
             {
                 <p class="notice notice-error" role="alert">@error</p>
@@ -34,15 +34,16 @@
 
             <fieldset class="field">
                 <legend>هتلعبوا إزاي؟</legend>
-                <div class="chips">
-                    <label class="chip"><input type="radio" name="Mode" value="MultiDevice" checked="@(Model.Mode == PlayMode.MultiDevice)" /><span>كل واحد بموبايله</span></label>
-                    <label class="chip"><input type="radio" name="Mode" value="PassAndPlay" checked="@(Model.Mode == PlayMode.PassAndPlay)" /><span>موبايل واحد يلف</span></label>
+                <div class="modes">
+                    <label class="chip"><input type="radio" name="Mode" value="MultiDevice" checked="@(Model.Mode == PlayMode.MultiDevice)" /><span><i class="icon icon-phones"></i>كل واحد بموبايله</span></label>
+                    <label class="chip"><input type="radio" name="Mode" value="PassAndPlay" checked="@(Model.Mode == PlayMode.PassAndPlay)" /><span><i class="icon icon-phone"></i>موبايل واحد يلف</span></label>
                 </div>
+                <p class="hint">من @Limits.Value.MinPlayers لـ @Limits.Value.MaxPlayers لاعبين في الحالتين.</p>
             </fieldset>
 
             <fieldset class="field">
                 <legend>القعدة مع مين؟</legend>
-                <div class="chips">
+                <div class="decks">
                     @foreach (var (value, label) in presets)
                     {
                         <label class="chip"><input type="radio" name="Preset" value="@value" checked="@(Model.Preset == value)" /><span>@label</span></label>
@@ -61,7 +62,7 @@
 
             <fieldset class="field">
                 <legend>الجرأة لحد فين؟</legend>
-                <div class="chips">
+                <div class="chips-row chips heat">
                     @foreach (var (value, label) in QuestionLabels.Levels)
                     {
                         <label class="chip"><input type="radio" name="Boldness" value="@value" checked="@(Model.Boldness == value)" /><span>@label</span></label>
@@ -72,10 +73,10 @@
 
             <fieldset class="field">
                 <legend>كام سؤال؟</legend>
-                <div class="chips">
+                <div class="chips-row chips">
                     @foreach (var n in counts)
                     {
-                        <label class="chip"><input type="radio" name="QuestionCount" value="@n" checked="@(Model.QuestionCount == n)" /><span>@n</span></label>
+                        <label class="chip"><input type="radio" name="QuestionCount" value="@n" checked="@(Model.QuestionCount == n)" /><span class="digits">@n</span></label>
                     }
                 </div>
             </fieldset>
@@ -91,6 +92,10 @@
                         }
                     </div>
                 </fieldset>
+            }
+            else
+            {
+                <p class="hint">عايزين أسئلة من عندكم؟ أي لاعب يقدر يضيف سؤال من جوه الأوضة.</p>
             }
 
             <label class="switch timer-option">
